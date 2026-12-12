@@ -754,3 +754,17 @@ body.lp{background:var(--x-bg);color:var(--x-ink);-webkit-font-smoothing:antiali
 @media (max-width:900px){.lx-main .lp-prob.mini{width:40px;min-width:40px;padding:0;justify-content:center}}
 .lx-main .letra{background:none;border:0;padding:0;border-radius:0}
 @media (max-width:900px){.lx-det-acao.col{position:static;background:var(--x-surface);-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:0 0 0 1px var(--x-line)}}
+
+/* Versão 2.5 — cadastro pelo próprio leitor */
+.lx-novo{display:grid;gap:8px;justify-items:center;text-align:center;margin-top:4px;padding-top:16px;border-top:1px solid var(--x-line2);font-size:15px;color:var(--x-ink2)}
+.lx-novo .lx-btn{width:100%;height:48px}.lx-novo .lx-btn svg{width:18px;height:18px}
+.lx-duas{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:420px){.lx-duas{grid-template-columns:1fr}}
+.lx-aceite{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.45;color:var(--x-ink2);cursor:pointer}
+.lx-aceite input{width:20px;height:20px;margin-top:1px;flex:none;accent-color:var(--x-accent,#1C3557)}
+.lx-aceite a{color:var(--x-link);font-weight:600}
+.lx-resp{border:1px solid var(--x-line);border-radius:14px;padding:14px 16px 6px;margin:0;display:grid;gap:12px}
+.lx-resp legend{font-weight:700;padding:0 6px;color:var(--x-ink)}
+.lx-resp>p{margin:0;font-size:14px;line-height:1.45;color:var(--x-ink2)}
+.lx-resp select{width:100%;height:48px;border:1px solid var(--x-line);border-radius:12px;padding:0 12px;font:inherit;background:var(--x-surface);color:var(--x-ink)}
+.lx-opc{font-weight:400;color:var(--x-ink2)}

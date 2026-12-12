@@ -312,6 +312,13 @@ function loanSt(l) {
 }
 const EX_CLS = { 'Separado': 'warn', 'Disponível': 'ok', 'Emprestado': 'info', 'Reservado': 'warn', 'Em manutenção': 'warn', 'Baixado': 'mute' };
 const US_CLS = { 'Ativo': 'ok', 'Bloqueado': 'bad', 'Inativo': 'mute' };
+// versão 2.5: cadastro pelo portal (aguardando aprovação) e menor de 18 anos com responsável legal
+const PARENTESCOS = ['Mãe', 'Pai', 'Avó', 'Avô', 'Tia', 'Tio', 'Irmã', 'Irmão', 'Tutor(a) legal', 'Outro'];
+const idadeDe = n => { if (!/^\d{4}-\d{2}-\d{2}$/.test(n || '')) return null; const [y, m, d] = n.split('-').map(Number), [Y, M, D] = TODAY().split('-').map(Number); return Y - y - (M < m || (M === m && D < d) ? 1 : 0); };
+const menorResp = u => !!(u && u.respNome && idadeDe(u.nascimento) !== null && idadeDe(u.nascimento) < 18);
+const cadPend = () => (S.usuarios || []).filter(u => u.aprovacao === 'pendente');
+const opNome = e => { const o = (S.operadores || []).find(x => x.email === e); return o ? o.nome : e || '—'; };
+const usPill = u => u.aprovacao === 'pendente' ? pill('Aguardando aprovação', 'warn') : pill(u.status, US_CLS[u.status]);
 const OC_CLS = { pendente: 'bad', quitada: 'ok', cancelada: 'mute' };
 const OC_LBL = { pendente: 'Pendente', quitada: 'Quitada', cancelada: 'Cancelada' };
 const pill = (txt, cls) => `<span class="pill ${cls}">${esc(txt)}</span>`;
@@ -339,6 +346,7 @@ function userBlocks(u) {
   if (!u) return ['CPF não encontrado no cadastro de usuários autorizados'];
   if (u.status !== 'Ativo') r.push(`Cadastro ${u.status.toLowerCase()}${u.obs ? ` (${u.obs})` : ''}`);
   if (u.bloqueioAssoc) r.push(u.bloqueioAssoc.replace(/\.$/, '') + '. Regularize na Secretaria');
+  if (u.aprovacao === 'pendente') r.push('Cadastro de menor feito pelo portal aguardando aprovação. Confira os dados e aprove no cadastro do usuário');
   const act = activeOf(u.id);
   if (act.length >= cfg.maxExemplares) r.push(`Já está com ${act.length} de ${cfg.maxExemplares} exemplares permitidos`);
   if (cfg.bloqueiaAtraso && act.some(l => loanSt(l).code === 'atrasado')) r.push('Tem empréstimo em atraso. Precisa devolver antes de retirar outro livro');
@@ -379,7 +387,7 @@ const NAV = [
   { id: 'ocorrencias', label: 'Ocorrências', ic: 'alert', badge: () => kpis().ocPend },
   { sec: 'Cadastros' },
   { id: 'catalogo', label: 'Catálogo', ic: 'book' },
-  { id: 'usuarios', label: 'Usuários autorizados', ic: 'users' },
+  { id: 'usuarios', label: 'Usuários autorizados', ic: 'users', badge: () => cadPend().length },
   { id: 'etiquetas', label: 'Etiquetas', ic: 'tag' },
   { id: 'cantigas', label: 'Cantigas', ic: 'music' },
   { id: 'virtual', label: 'Biblioteca Virtual', ic: 'tablet' },
@@ -446,7 +454,7 @@ function shell(content) {
     ${bn('catalogo', 'Catálogo', 'book')}
     ${bn('emprestar', 'Emprestar', 'swap', 0, 'main-act')}
     ${bn('emprestados', 'Emprestados', 'list', k.atrasados)}
-    <button data-act="menu" ${UI.menu || MAIS_VIEWS.includes(cur) ? 'aria-current="page"' : ''} aria-haspopup="dialog" aria-expanded="${!!UI.menu}"><span class="bn-ic">${ic('more')}${k.ocPend + solPend().length ? `<span class="dot">${cnt(k.ocPend + solPend().length)}</span>` : ''}</span><span class="bn-lb">Mais</span></button>
+    <button data-act="menu" ${UI.menu || MAIS_VIEWS.includes(cur) ? 'aria-current="page"' : ''} aria-haspopup="dialog" aria-expanded="${!!UI.menu}"><span class="bn-ic">${ic('more')}${k.ocPend + solPend().length + cadPend().length ? `<span class="dot">${cnt(k.ocPend + solPend().length + cadPend().length)}</span>` : ''}</span><span class="bn-lb">Mais</span></button>
   </nav>
   ${UI.menu ? maisMenu(k, cur) : ''}`;
 }
@@ -463,7 +471,7 @@ function maisMenu(k, cur) {
     <div class="mm-alca" aria-hidden="true"></div>
     <header class="mm-head"><div class="mm-av" aria-hidden="true">${esc((S.session.nome || S.session.email || '?').trim().charAt(0).toUpperCase())}</div><div class="mm-who"><b>${esc(S.session.nome || S.session.email)}</b><span>${esc(S.session.perfil)} · ${esc(S.session.email)}</span></div><button class="icon-btn mm-x" data-act="menuClose" aria-label="Fechar">${ic('x')}</button></header>
     <div class="mm-corpo">
-      ${sec('Atendimento', [tile('pedidos', 'Pedidos do portal', 'bell', solPend().length), tile('ocorrencias', 'Ocorrências', 'alert', k.ocPend), tile('usuarios', 'Usuários', 'users')])}
+      ${sec('Atendimento', [tile('pedidos', 'Pedidos do portal', 'bell', solPend().length), tile('ocorrencias', 'Ocorrências', 'alert', k.ocPend), tile('usuarios', 'Usuários', 'users', cadPend().length)])}
       ${sec('Acervo', [tile('estantes', 'Estantes', 'shelf'), tile('etiquetas', 'Etiquetas', 'tag'), tile('auditoria', 'Auditoria', 'clip', audAtual() ? '•' : 0), tile('virtual', 'Biblioteca Virtual', 'tablet'), tile('cantigas', 'Cantigas', 'music'), tile('alertas', 'Alertas por e-mail', 'mail')])}
       ${isAdmin() ? sec('Administração', [tile('configuracoes', 'Configurações', 'gear'), tile('operadores', 'Operadores', 'shield'), tile('atividades', 'Atividades', 'clock'), tile('acessos', 'Acessos do Portal', 'chart', ACS.resumo && ACS.resumo.problemas)]) : ''}
       <section class="mm-sec"><h3>Tema</h3><div class="seg mm-tema" role="group" aria-label="Tema">${['auto', 'claro', 'escuro'].map(o => `<button data-act="temaSet" data-t="${o}" aria-pressed="${t === o}">${TEMA.nomes[o]}</button>`).join('')}</div></section>
@@ -542,6 +550,7 @@ VIEWS.inicio = {
     <div class="page-head"><div><h1>Olá, ${esc(firstName())}</h1><p class="sub">Dados atualizados às ${UI.lastUpdate}. ${k.atrasados ? `${plural(k.atrasados, 'empréstimo atrasado precisa', 'empréstimos atrasados precisam')} de atenção.` : 'Nenhum empréstimo atrasado.'}</p></div>
       <button class="btn sm" data-act="refresh">${ic('refresh')} Atualizar</button></div>
     ${pedidosAviso()}
+    ${cadPend().length ? `<div class="note warn"><b>${plural(cadPend().length, 'cadastro de menor feito pelo portal aguarda', 'cadastros de menores feitos pelo portal aguardam')} aprovação</b><span>${cadPend().slice(0, 3).map(u => esc(u.nome)).join(', ')}${cadPend().length > 3 ? '…' : ''} <button class="btn sm" data-act="cadPendVer">Conferir e aprovar</button></span></div>` : ''}
     ${(() => { const au = audAtual(); if (!au) return ''; const s = audStats(au); return `<div class="note warn"><b>Auditoria do acervo em andamento</b><span>${s.ok + s.falta} conferidos · ${s.pend} pendentes · ${s.falta} não encontrados. <button class="btn sm" data-act="go" data-v="auditoria">Continuar conferência</button></span></div>`; })()}
     <div class="quick">
       <button class="btn primary" data-act="go" data-v="emprestar">${ic('swap')} Novo empréstimo</button>
@@ -737,22 +746,22 @@ VIEWS.obraSalva = {
 /* ---- Usuários ---- */
 function userResults() {
   const q = P.q || '', nq = norm(q), dq = digits(q), stf = P.st || 'Todos';
-  const list = S.usuarios.filter(u => (stf === 'Todos' || u.status === stf) && (!q || norm(u.nome + ' ' + u.email).includes(nq) || (dq.length >= 3 && u.cpf.includes(dq)) || (u.assocId && dq && dq.length <= 6 && +dq === u.matricula)))
+  const list = S.usuarios.filter(u => (stf === 'Todos' || (stf === 'Aguardando' ? u.aprovacao === 'pendente' : u.status === stf)) && (!q || norm(u.nome + ' ' + u.email).includes(nq) || (dq.length >= 3 && u.cpf.includes(dq)) || (u.assocId && dq && dq.length <= 6 && +dq === u.matricula)))
     .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   if (!list.length) return `<div class="table-wrap"><div class="empty">Nenhum usuário encontrado. ${dq.length === 11 ? `<button class="btn sm" data-act="go" data-v="usuarioForm" data-cpf="${dq}">Cadastrar este CPF</button>` : ''}</div></div>`;
   return `<div class="table-wrap cards"><table><thead><tr><th>Nome</th><th>CPF</th><th>Telefone</th><th>Situação</th><th>Com livros</th></tr></thead><tbody>
     ${list.map(u => `<tr class="click" data-act="go" data-v="usuario" data-id="${u.id}"><td class="lead"><div class="t">${esc(u.nome)}</div><div class="s">${u.assocId ? `${assocInfo(u)} · ` : ''}${esc(u.email || 'sem e-mail')}</div></td>
       <td data-label="CPF" class="mono small">${u.cpf ? showCPF(u.cpf) : '—'}${u.cpfResp ? ' <span class="small muted">(responsável)</span>' : ''}</td><td data-label="Telefone">${esc(u.telefone || '—')}</td>
-      <td data-label="Situação">${pill(u.status, US_CLS[u.status])}</td><td data-label="Com livros" class="num">${activeOf(u.id).length} de ${S.config.maxExemplares}</td></tr>`).join('')}
+      <td data-label="Situação">${usPill(u)}</td><td data-label="Com livros" class="num">${activeOf(u.id).length} de ${S.config.maxExemplares}</td></tr>`).join('')}
     </tbody></table></div>`;
 }
 VIEWS.usuarios = {
   render() {
-    const c = s => s === 'Todos' ? S.usuarios.length : S.usuarios.filter(u => u.status === s).length;
+    const c = s => s === 'Todos' ? S.usuarios.length : s === 'Aguardando' ? cadPend().length : S.usuarios.filter(u => u.status === s).length;
     return `<div class="page-head"><div><h1>Usuários autorizados</h1><p class="sub">Pessoas aptas a retirar livros. Todo associado já tem cadastro, que vem da Secretaria. Busque por CPF, nome, e-mail ou matrícula.</p></div>
       <button class="btn primary" data-act="go" data-v="usuarioForm">${ic('plus')} Novo usuário</button></div>
       <div class="toolbar"><label class="search"><span class="sr">Buscar</span>${ic('search')}<input id="us-q" data-in="usQ" value="${esc(P.q || '')}" placeholder="CPF, nome ou e-mail" autocomplete="off"></label>
-      <div class="seg" role="group" aria-label="Situação">${['Todos', 'Ativo', 'Bloqueado', 'Inativo'].map(s => `<button data-act="usSt" data-st="${s}" aria-pressed="${(P.st || 'Todos') === s}">${s === 'Todos' ? 'Todos' : s + 's'}<span class="n">${c(s)}</span></button>`).join('')}</div></div>
+      <div class="seg" role="group" aria-label="Situação">${['Todos', 'Ativo', 'Bloqueado', 'Inativo'].concat(cadPend().length || P.st === 'Aguardando' ? ['Aguardando'] : []).map(s => `<button data-act="usSt" data-st="${s}" aria-pressed="${(P.st || 'Todos') === s}">${s === 'Todos' ? 'Todos' : s === 'Aguardando' ? 'Aguardando aprovação' : s + 's'}<span class="n">${c(s)}</span></button>`).join('')}</div></div>
       ${isAdmin() ? '' : '<p class="small muted">Seu perfil vê o CPF parcialmente mascarado. A busca pelo CPF completo funciona normalmente.</p>'}
       <div id="us-res">${userResults()}</div>`;
   }
@@ -763,11 +772,12 @@ VIEWS.usuario = {
     const hist = S.emprestimos.filter(l => l.userId === u.id).sort((a, b) => b.dataEmp.localeCompare(a.dataEmp));
     const bl = userBlocks(u);
     return `<div><button class="back" data-act="go" data-v="usuarios">${ic('back')} Usuários</button>
-      <div class="page-head"><div><h1>${esc(u.nome)}</h1><p class="sub">${pill(u.status, US_CLS[u.status])} · ${activeOf(u.id).length} de ${S.config.maxExemplares} exemplares em uso</p></div>
+      <div class="page-head"><div><h1>${esc(u.nome)}</h1><p class="sub">${usPill(u)}${menorResp(u) ? ' ' + pill('Menor de idade', 'info') : ''} · ${activeOf(u.id).length} de ${S.config.maxExemplares} exemplares em uso</p></div>
       <div class="toolbar"><button class="btn" data-act="go" data-v="usuarioForm" data-id="${u.id}">${ic('edit')} Editar</button>
         ${u.status === 'Ativo' ? `<button class="btn danger" data-act="usStatus" data-id="${u.id}" data-to="Bloqueado">Bloquear</button><button class="btn" data-act="usStatus" data-id="${u.id}" data-to="Inativo">Inativar</button>` : u.obs === MARCA_SECRETARIA ? '<span class="small muted">Reative na Secretaria</span>' : `<button class="btn" data-act="usStatus" data-id="${u.id}" data-to="Ativo">Reativar</button>`}
         <button class="btn primary" data-act="go" data-v="emprestar" data-cpf="${u.cpf}" ${bl.length ? 'disabled' : ''}>${ic('swap')} Novo empréstimo</button></div></div></div>
-      ${bl.length ? `<div class="note warn"><b>Não pode retirar livros agora</b><ul>${bl.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>` : ''}
+      ${u.aprovacao === 'pendente' ? `<div class="note warn"><b>Cadastro de menor feito pelo portal em ${fmtD(u.dataCadastro)}, aguardando aprovação</b><span>O responsável legal confirmou pelo e-mail. Confira os dados abaixo e, se possível, fale com o responsável. Ao aprovar, o menor passa a poder pedir e retirar livros, e o responsável recebe um aviso por e-mail.</span><span class="btns"><button class="btn primary" data-act="cadAprovar" data-id="${u.id}">${ic('check')} Aprovar cadastro</button><button class="btn danger" data-act="cadRecusar" data-id="${u.id}">Recusar</button></span></div>`
+        : bl.length ? `<div class="note warn"><b>Não pode retirar livros agora</b><ul>${bl.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>` : ''}
       ${portalInfo(u)}
       ${isAdmin() ? acsLeitorHTML(u.id) : ''}
       ${u.assocId ? `<div class="note info"><b>${assocInfo(u)}</b><span>Cadastro criado e atualizado pela Secretaria. Nome, CPF, e-mail, telefone e situação de associado são alterados lá.${u.sincEm ? ` Última atualização: ${fmtD(u.sincEm.slice(0, 10))}.` : ''}</span></div>` : ''}
@@ -775,11 +785,17 @@ VIEWS.usuario = {
         <div><dt>CPF${u.cpfResp ? ' (do responsável)' : ''}</dt><dd class="mono">${u.cpf ? showCPF(u.cpf) : '—'}</dd></div>
         <div><dt>E-mail${u.emailResp ? ' (do responsável)' : ''}</dt><dd>${esc(u.email || '—')}${u.email ? '' : ' <span class="small muted">(não recebe lembretes)</span>'}</dd></div>
         <div><dt>Telefone</dt><dd>${esc(u.telefone || '—')}</dd></div>
-        <div><dt>Autorizado em</dt><dd>${fmtD(u.dataAut)}</dd></div>
-        <div><dt>Cadastro</dt><dd>${fmtD(u.dataCadastro)}</dd></div>
+        ${u.nascimento ? `<div><dt>Nascimento</dt><dd>${fmtD(u.nascimento)} <span class="small muted">(${idadeDe(u.nascimento)} anos)</span></dd></div>` : ''}
+        ${u.endereco ? `<div style="grid-column:1/-1"><dt>Endereço</dt><dd>${esc(u.endereco)}</dd></div>` : ''}
+        <div><dt>Autorizado em</dt><dd>${u.dataAut ? fmtD(u.dataAut) : '—'}</dd></div>
+        <div><dt>Cadastro</dt><dd>${fmtD(u.dataCadastro)}${u.cadastradoPor === 'Portal do leitor' ? ' <span class="small muted">(pelo portal)</span>' : ''}</dd></div>
+        ${u.aprovacao === 'aprovado' || u.aprovacao === 'recusado' ? `<div><dt>${u.aprovacao === 'aprovado' ? 'Aprovado' : 'Recusado'}</dt><dd>${fmtD(String(u.aprovadoEm).slice(0, 10))} <span class="small muted">por ${esc(opNome(u.aprovadoPor))}</span></dd></div>` : ''}
         <div><dt>ID interno</dt><dd class="mono">${u.id}</dd></div>
         ${u.obs ? `<div style="grid-column:1/-1"><dt>Observações</dt><dd>${esc(u.obs)}</dd></div>` : ''}
       </dl></section>
+      ${u.respNome ? `<section class="panel"><h2>Responsável legal</h2>${menorResp(u) ? '<p class="small muted">Assina os protocolos de retirada e de renovação e recebe os e-mails.</p>' : '<p class="small muted">Já é maior de idade: volta a assinar os próprios protocolos.</p>'}<dl class="facts">
+        <div><dt>Nome</dt><dd>${esc(u.respNome)}</dd></div><div><dt>Parentesco</dt><dd>${esc(u.respParentesco || '—')}</dd></div>
+        <div><dt>CPF</dt><dd class="mono">${showCPF(u.respCpf)}</dd></div><div><dt>Telefone</dt><dd>${esc(u.respTelefone || '—')}</dd></div><div><dt>E-mail</dt><dd>${esc(u.respEmail || '—')}</dd></div></dl></section>` : ''}
       ${(() => { const ocs = S.ocorrencias.filter(o => o.userId === u.id).sort((x, y) => y.registradaEm.localeCompare(x.registradaEm)); return ocs.length ? `<section class="panel"><h2>Ocorrências</h2>${ocRows(ocs)}</section>` : ''; })()}
       <section class="panel"><h2>Histórico de empréstimos</h2>${loanRows(hist, { actions: true, empty: 'Nenhum empréstimo registrado.' })}</section>`;
   }
@@ -805,7 +821,10 @@ VIEWS.usuarioForm = {
           ${cpfLock && !vinc ? '<span class="hint">Somente o administrador pode corrigir o CPF.</span>' : ''}<div id="cpf-check">${cpfLock ? '' : cpfCheckHTML(cpf, u && u.id)}</div></div>
         <div class="field full"><label for="f-nome">Nome completo <span class="req">*</span></label><input id="f-nome" value="${v('nome')}" autocomplete="off" ${ro}><span class="msg" id="m-nome"></span></div>
         <div class="field"><label for="f-email">E-mail <span class="req">*</span></label><input id="f-email" type="email" value="${v('email')}" ${ro}><span class="hint">Obrigatório: é para onde vão os lembretes de devolução.</span><span class="msg" id="m-email"></span></div>
-        <div class="field"><label for="f-tel">Telefone</label><input id="f-tel" inputmode="tel" value="${v('telefone')}" placeholder="(54) 9 0000-0000" ${ro}></div>
+        <div class="field"><label for="f-tel">Telefone${vinc ? '' : ' <span class="req">*</span>'}</label><input id="f-tel" inputmode="tel" value="${v('telefone')}" placeholder="(54) 9 0000-0000" ${ro}><span class="msg" id="m-tel"></span></div>
+        ${vinc ? '' : `<div class="field"><label for="f-nasc">Data de nascimento <span class="req">*</span></label><input id="f-nasc" type="date" max="${TODAY()}" value="${v('nascimento')}" data-ch="usNasc"><span class="msg" id="m-nasc"></span></div>
+        <div class="field full"><label for="f-end">Endereço</label><input id="f-end" maxlength="250" value="${v('endereco')}" placeholder="Rua, número, bairro e cidade"></div>
+        <div class="field full" id="resp-box" ${idadeDe(u && u.nascimento) !== null && idadeDe(u.nascimento) < 18 ? '' : 'hidden'}>${respBox(u)}</div>`}
         <div class="field"><label for="f-aut">Data de autorização <span class="req">*</span></label><input id="f-aut" type="date" value="${v('dataAut', TODAY())}"></div>
         <div class="field"><label for="f-status">Situação</label><select id="f-status">${['Ativo', 'Bloqueado', 'Inativo'].map(s => `<option ${(u ? u.status : 'Ativo') === s ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
         <div class="field full"><label for="f-uobs">Observações</label><textarea id="f-uobs">${v('obs')}</textarea></div>
@@ -814,6 +833,20 @@ VIEWS.usuarioForm = {
       </form>`;
   }
 };
+
+function respBox(u) {
+  const r = k => esc(u ? u['resp' + k] || '' : '');
+  return `<fieldset class="resp-box"><legend>Responsável legal <span class="small muted">(obrigatório para menores de 18 anos)</span></legend>
+    <p class="small muted">O responsável assina os protocolos de retirada e de renovação e recebe os e-mails da biblioteca.</p>
+    <label class="check"><input type="checkbox" id="f-semcpf" data-ch="usSemCpf" ${u && u.cpfResp ? 'checked' : ''}> O menor não tem CPF: usar o CPF do responsável</label>
+    <div class="fields">
+      <div class="field full"><label for="f-rnome">Nome completo do responsável <span class="req">*</span></label><input id="f-rnome" value="${r('Nome')}" autocomplete="off"><span class="msg" id="m-rnome"></span></div>
+      <div class="field"><label for="f-rcpf">CPF do responsável <span class="req">*</span></label><input id="f-rcpf" class="mono" inputmode="numeric" data-in="cpfMask" value="${u && u.respCpf ? fmtCPF(u.respCpf) : ''}" placeholder="000.000.000-00"><span class="msg" id="m-rcpf"></span></div>
+      <div class="field"><label for="f-rpar">Parentesco <span class="req">*</span></label><select id="f-rpar"><option value="">Escolha…</option>${PARENTESCOS.map(x => `<option ${u && u.respParentesco === x ? 'selected' : ''}>${x}</option>`).join('')}</select><span class="msg" id="m-rpar"></span></div>
+      <div class="field"><label for="f-rtel">Telefone do responsável <span class="req">*</span></label><input id="f-rtel" inputmode="tel" value="${r('Telefone')}" placeholder="(54) 9 0000-0000"><span class="msg" id="m-rtel"></span></div>
+      <div class="field"><label for="f-remail">E-mail do responsável <span class="req">*</span></label><input id="f-remail" type="email" value="${r('Email')}"><span class="msg" id="m-remail"></span></div>
+    </div></fieldset>`;
+}
 
 /* ---- Empréstimo ---- */
 function findLoanUser() {
@@ -899,18 +932,19 @@ VIEWS.emprestimoOk = {
 const LOCAL_PROT = 'Passo Fundo/RS'; // versão 1.4: local e data saem preenchidos (data da geração do protocolo)
 function protocoloDoc(pr) {
   const l = S.emprestimos.find(x => x.id === pr.loanId) || {}, u = user(l.userId), ex = exem(l.exId), o = obra(ex.obraId), op = S.operadores.find(x => x.email === pr.geradoPor);
-  const al = assocLinhas(), ren = pr.tipo === 'renovacao';
+  const al = assocLinhas(), ren = pr.tipo === 'renovacao', rs = menorResp(u);
   const row = (k, v, cls = '') => `<tr><th>${k}</th><td class="${cls}">${v}</td></tr>`;
   return `<article class="doc" aria-label="Protocolo">
     <header class="doc-h"><img src="${LOGO}" alt=""><div><b>Biblioteca da ${esc(al.nome)}</b>${al.l1 ? `<em class="doc-info">${esc(al.l1)}</em>` : ''}${al.l2 ? `<em class="doc-info">${esc(al.l2)}</em>` : ''}<span>${ren ? 'Protocolo de renovação de empréstimo' : 'Protocolo de empréstimo'}</span></div><div class="doc-n">Nº ${pr.id}<br>${fmtD(pr.geradoEm.slice(0, 10))}</div></header>
-    <h4>Usuário</h4><table class="doc-t">${row('Nome', esc(u.nome))}${row('CPF', fmtCPF(u.cpf), 'mono')}${row('E-mail', esc(u.email || '—'))}${row('Telefone', esc(u.telefone || '—'))}</table>
+    <h4>Usuário</h4><table class="doc-t">${row('Nome', esc(u.nome))}${row(u.cpfResp ? 'CPF (do responsável)' : 'CPF', fmtCPF(u.cpf), 'mono')}${row('E-mail', esc(u.email || '—'))}${row('Telefone', esc(u.telefone || '—'))}${rs ? row('Nascimento', fmtD(u.nascimento)) : ''}</table>
+    ${rs ? `<h4>Responsável legal</h4><table class="doc-t">${row('Nome', esc(u.respNome))}${row('Parentesco', esc(u.respParentesco))}${row('CPF', fmtCPF(u.respCpf), 'mono')}${row('Telefone', esc(u.respTelefone))}${row('E-mail', esc(u.respEmail))}</table>` : ''}
     <h4>Livro</h4><table class="doc-t">${row('Título', esc(o.titulo))}${row('Autor', esc(o.autor))}${row('Código', ex.codigo, 'mono')}${row('Gênero', esc(generoNome(o.genero)))}${row('Localização', esc(ex.local))}</table>
     <h4>${ren ? 'Renovação' : 'Empréstimo'}</h4><table class="doc-t">${ren
       ? row('Empréstimo nº', l.id, 'mono') + row('Retirada', fmtD(l.dataEmp)) + row('Vencimento anterior', fmtD(pr.dataPrevAnterior)) + row('Novo vencimento', `<b>${fmtD(pr.novaDataPrev)}</b>`)
       : row('Retirada', fmtD(l.dataEmp)) + row('Devolver até', `<b>${fmtD(pr.novaDataPrev)}</b>`) + row('Estado na retirada', esc(l.estadoRetirada || 'Não informado'))}${row('Operador', esc(op ? op.nome : pr.geradoPor))}</table>
-    <h4>Termo de responsabilidade</h4><p class="doc-termo">${esc(pr.termoTexto)}</p>
+    <h4>Termo de responsabilidade</h4><p class="doc-termo">${rs ? `Eu, ${esc(u.respNome)}, responsável legal por ${esc(u.nome)}, assumo as condições abaixo. ` : ''}${esc(pr.termoTexto)}</p>
     <p class="doc-place">${LOCAL_PROT}, ${fmtD(pr.geradoEm.slice(0, 10))}.</p>
-    <div class="doc-sign"><div><span class="sig-box"></span><span class="line"></span>Assinatura do usuário<br><b>${esc(u.nome)}</b></div><div><span class="sig-box">${op && op.assinatura ? `<img src="data:image/png;base64,${op.assinatura}" alt="Assinatura de ${esc(op.nome)}">` : ''}</span><span class="line"></span>Operador responsável<br><b>${esc(op ? op.nome : pr.geradoPor)}</b></div></div>
+    <div class="doc-sign"><div><span class="sig-box"></span><span class="line"></span>${rs ? `Assinatura do responsável legal<br><b>${esc(u.respNome)}</b>` : `Assinatura do usuário<br><b>${esc(u.nome)}</b>`}</div><div><span class="sig-box">${op && op.assinatura ? `<img src="data:image/png;base64,${op.assinatura}" alt="Assinatura de ${esc(op.nome)}">` : ''}</span><span class="line"></span>Operador responsável<br><b>${esc(op ? op.nome : pr.geradoPor)}</b></div></div>
     <footer>Documento gerado em ${fmtStamp(pr.geradoEm)}. Depois de assinado, digitalize ou fotografe este protocolo e anexe no sistema (protocolo nº ${pr.id}).</footer>
   </article>`;
 }
@@ -947,7 +981,7 @@ VIEWS.protocolo = {
           <div class="doc-wrap">${protocoloDoc(pr)}</div></section>
         <section class="panel prot-side">
           ${pend ? `<h2>Anexar o protocolo assinado</h2>
-            <p class="small muted">Depois que ${esc(u.nome.split(' ')[0])} assinar, escaneie ou fotografe o documento inteiro. ${ren ? 'A nova data só vale depois do anexo.' : 'O empréstimo só fica ativo com o anexo.'}</p>
+            <p class="small muted">Depois que ${menorResp(u) ? `o responsável legal (${esc(u.respNome.split(' ')[0])})` : esc(u.nome.split(' ')[0])} assinar, escaneie ou fotografe o documento inteiro. ${ren ? 'A nova data só vale depois do anexo.' : 'O empréstimo só fica ativo com o anexo.'}</p>
             <label class="drop" id="prot-drop" for="prot-file" ${UI.prot.file ? 'hidden' : ''}>${ic('plus')}<b>Escanear ou fotografar o protocolo</b><span class="small muted">Imagem (JPG, PNG) ou PDF, até 10 MB. No celular, dá para usar a câmera.</span></label>
             <input type="file" id="prot-file" class="sr" accept="image/*,application/pdf" data-ch="protFile">
             <div id="prot-prev">${protPreviewHTML()}</div>
@@ -1502,6 +1536,15 @@ const ACT = {
       ${to !== 'Ativo' ? `<div class="field"><label for="m-usobs">Motivo</label><input id="m-usobs"></div>` : ''}
       <div class="modal-actions"><button class="btn" data-act="close">Cancelar</button><button class="btn ${to === 'Bloqueado' ? 'danger' : 'primary'}" data-act="usStatusConfirm" data-id="${u.id}" data-to="${to}">Confirmar</button></div>`);
   },
+  cadAprovar(t) { run(async () => { await api('usuario.aprovar', { id: t.dataset.id }, { msg: 'Aprovando…' }); render(); toast('Cadastro aprovado. A pessoa recebeu um e-mail.'); }); },
+  cadRecusar(t) {
+    const u = user(t.dataset.id);
+    openModal(`<h2>Recusar cadastro</h2><p><b>${esc(u.nome)}</b></p><p class="muted small">O cadastro fica inativo e a pessoa recebe o motivo por e-mail.</p>
+      <div class="field"><label for="m-cadmot">Motivo <span class="req">*</span></label><textarea id="m-cadmot" maxlength="300" placeholder="Ex.: os dados informados não conferem."></textarea></div>
+      <div class="modal-actions"><button class="btn" data-act="close">Cancelar</button><button class="btn danger" data-act="cadRecusarOk" data-id="${u.id}">Recusar cadastro</button></div>`);
+  },
+  cadRecusarOk(t) { const m = $('#m-cadmot').value.trim(); if (!m) { toast('Informe o motivo.', 'bad'); $('#m-cadmot').focus(); return; } run(async () => { await api('usuario.recusar', { id: t.dataset.id, motivo: m }, { msg: 'Recusando…' }); closeModal(); render(); toast('Cadastro recusado'); }); },
+  cadPendVer() { go('usuarios', { st: 'Aguardando' }); },
   usStatusConfirm(t) {
     const to = t.dataset.to;
     run(async () => { await api('usuario.status', { id: t.dataset.id, to, obs: $('#m-usobs') ? $('#m-usobs').value.trim() : '' }); closeModal(); render(); toast(`Usuário ${to.toLowerCase()}`); });
@@ -1780,14 +1823,27 @@ const FORM = {
     const ed = !!P.id, u = ed ? user(P.id) : null, val = id => ($('#f-' + id)?.value || '').trim();
     const vinc = ed && !!u.assocId, cpfLock = ed && (!isAdmin() || vinc); const cpf = cpfLock ? u.cpf : digits(val('cpf'));
     let ok = true;
-    if (!cpfLock) {
+    const nasc = val('nasc'), idade = idadeDe(nasc), menor = !vinc && idade !== null && idade < 18, semCpf = menor && !!$('#f-semcpf')?.checked, emOk = e => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+    if (!cpfLock && !semCpf) {
       const ex = userByCPF(cpf);
       if (!cpfValido(cpf) || (ex && ex.id !== (u && u.id))) { $('#cpf-check').innerHTML = cpfCheckHTML(val('cpf'), u && u.id) || '<div class="note bad"><b>Informe um CPF válido.</b></div>'; $('#f-cpf').focus(); ok = false; }
     }
     ok = fieldErr('nome', val('nome').length < 3 ? 'Informe o nome completo.' : '') && ok;
-    if (!vinc) ok = fieldErr('email', !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val('email')) ? 'Informe um e-mail válido.' : '') && ok;
-    if (!ok) return;
-    const data = { id: ed ? u.id : '', nome: val('nome'), cpf, email: val('email').toLowerCase(), telefone: val('tel'), dataAut: val('aut') || TODAY(), status: $('#f-status').value, obs: val('uobs') };
+    if (!vinc) {
+      ok = fieldErr('nasc', !nasc && !(ed && !u.nascimento) ? 'Informe a data de nascimento.' : nasc && (idade < 0 || idade > 120) ? 'Data inválida.' : '') && ok;
+      ok = fieldErr('email', menor && !val('email') ? '' : !emOk(val('email')) ? 'Informe um e-mail válido.' : '') && ok;
+      ok = fieldErr('tel', !ed && !menor && digits(val('tel')).length < 10 ? 'Informe o telefone com DDD.' : '') && ok;
+    }
+    if (menor) {
+      ok = fieldErr('rnome', val('rnome').split(/\s+/).filter(Boolean).length < 2 ? 'Informe o nome completo.' : '') && ok;
+      ok = fieldErr('rcpf', !cpfValido(digits(val('rcpf'))) ? 'CPF inválido.' : '') && ok;
+      ok = fieldErr('rpar', !$('#f-rpar').value ? 'Escolha o parentesco.' : '') && ok;
+      ok = fieldErr('rtel', digits(val('rtel')).length < 10 ? 'Informe o telefone com DDD.' : '') && ok;
+      ok = fieldErr('remail', !emOk(val('remail')) ? 'Informe um e-mail válido.' : '') && ok;
+    }
+    if (!ok) { $('.field.err input, .field.err select')?.focus(); return; }
+    const data = { id: ed ? u.id : '', nome: val('nome'), cpf: semCpf ? '' : cpf, semCpf, email: val('email').toLowerCase(), telefone: val('tel'), dataAut: val('aut') || TODAY(), status: $('#f-status').value, obs: val('uobs'), nascimento: nasc, endereco: val('end'),
+      resp: menor ? { nome: val('rnome'), cpf: digits(val('rcpf')), parentesco: $('#f-rpar').value, telefone: val('rtel'), email: val('remail').toLowerCase() } : null };
     run(async () => {
       try { const r = await api('usuario.salvar', data); toast(ed ? 'Cadastro atualizado' : 'Usuário cadastrado'); go('usuario', { id: r.userId }); }
       catch (e) { if (e.code === 'DUP') { $('#cpf-check').innerHTML = `<div class="note warn"><b>${esc(e.message)}</b><span><button type="button" class="btn sm" data-act="go" data-v="usuario" data-id="${e.extra.userId}">Abrir cadastro existente</button></span></div>`; } else throw e; }
@@ -1830,8 +1886,11 @@ const INP = {
   loanHash(el) { UI.draft.cod = el.value.toUpperCase(); },
   loanEstado(el) { UI.draft.estado = el.value; },
   cpfForm(el) { el.value = typeCPF(el.value); $('#cpf-check').innerHTML = cpfCheckHTML(el.value, P.id); },
+  cpfMask(el) { el.value = typeCPF(el.value); },
 };
 const CHG = {
+  usNasc(el) { const i = idadeDe(el.value), b = $('#resp-box'); if (b) b.hidden = !(i !== null && i < 18); const em = $('label[for="f-email"] .req'); if (em) em.hidden = i !== null && i < 18; },
+  usSemCpf(el) { const c = $('#f-cpf'); if (!c) return; c.disabled = el.checked; $('#cpf-check').innerHTML = el.checked ? '<span class="hint">O cadastro vai usar o CPF do responsável.</span>' : cpfCheckHTML(c.value, P.id); },
   catCat(el) { P.cat = el.value; UI.catMax = 60; $('#cat-res').innerHTML = catalogResults(); },
   obraGen(el) { const pv = $('#cod-preview'); if (pv) pv.innerHTML = codPreview(); fieldErr('genero', ''); },
   semData(el) { const i = $('#f-ano'); i.disabled = el.checked; if (el.checked) { i.value = ''; fieldErr('ano', ''); } else i.focus(); },
@@ -2159,11 +2218,12 @@ async function enviarProtocolo(id, auto) {
 }
 function envioAuto(id) {
   const pr = protocolo(id), l = pr && S.emprestimos.find(x => x.id === pr.loanId), u = l && user(l.userId);
-  if (u && u.email) enviarProtocolo(id, true).catch(e => toast('O e-mail com o PDF não foi enviado: ' + e.message + ' Use "Baixar PDF".', 'bad'));
+  if (u && (menorResp(u) ? u.respEmail : u.email)) enviarProtocolo(id, true).catch(e => toast('O e-mail com o PDF não foi enviado: ' + e.message + ' Use "Baixar PDF".', 'bad'));
 }
 function protEnvioHTML(pr, u) {
   const me = opDe(S.session.email), meu = pr.geradoPor === S.session.email;
-  return `<div class="prot-envio">${meu && me && !me.assinatura ? `<div class="note warn"><span>Você ainda não cadastrou a sua assinatura; o campo do operador sai em branco. <button class="btn sm" data-act="assAbrir" data-email="${esc(me.email)}">Cadastrar assinatura</button></span></div>` : ''}
+  if (menorResp(u)) u = Object.assign({}, u, { email: u.respEmail }); // versão 2.5: menor — o PDF vai para o responsável
+  return `<div class="prot-envio">${menorResp(user(u.id)) ? `<div class="note info"><span>Menor de idade: quem assina é o responsável legal, <b>${esc(u.respNome)}</b> (${esc(u.respParentesco)}).</span></div>` : ''}${meu && me && !me.assinatura ? `<div class="note warn"><span>Você ainda não cadastrou a sua assinatura; o campo do operador sai em branco. <button class="btn sm" data-act="assAbrir" data-email="${esc(me.email)}">Cadastrar assinatura</button></span></div>` : ''}
     <div class="note info"><b>Assinatura pelo gov.br</b><span>${pr.enviadoEm ? `PDF enviado para ${esc(pr.enviadoPara)} em ${fmtStamp(pr.enviadoEm)}.` : u.email ? 'O PDF ainda não foi enviado por e-mail.' : 'O leitor não tem e-mail cadastrado: baixe o PDF e envie por WhatsApp.'} O leitor assina em assinador.iti.br e devolve o PDF assinado; depois é só anexar aqui.</span>
     <span class="toolbar"><button class="btn sm" data-act="protPdf">${ic('copy')} Baixar PDF</button>${u.email ? `<button class="btn sm" data-act="protEnviar">${pr.enviadoEm ? 'Enviar de novo' : 'Enviar por e-mail'}</button>` : ''}</span></div></div>`;
 }

@@ -97,7 +97,7 @@ const card = (body, titulo = 'Entrar no portal', sub = 'Use o seu CPF e a sua se
     <div class="lx-ent-marca"><img src="${LOGO}" alt="Logo da Associação Centro de Umbanda Luzes de Aruanda"><div><span class="lx-eyebrow">Portal do leitor</span><b>Biblioteca Luzes de Aruanda</b></div></div>
     <div class="lx-ent-tit"><h1>${titulo}</h1>${sub ? `<p>${sub}</p>` : ''}</div>
     ${body}
-    <p class="lx-ent-rodape"><a href="https://wa.me/${WHATS}?text=${encodeURIComponent(WHATS_MSG)}" target="_blank" rel="noopener">Não tenho cadastro: pedir pelo WhatsApp</a><span aria-hidden="true">·</span><a href="privacidade.html" target="_blank" rel="noopener">Privacidade</a></p>
+    <p class="lx-ent-rodape"><a href="https://wa.me/${WHATS}?text=${encodeURIComponent(WHATS_MSG)}" target="_blank" rel="noopener">Dúvidas? Fale pelo WhatsApp</a><span aria-hidden="true">·</span><a href="privacidade.html" target="_blank" rel="noopener">Privacidade</a></p>
   </div></section></div>`;
 const campo = (id, label, attrs = '') => `<div class="field lx-campo"><label for="${id}">${label}</label><input id="${id}" ${attrs}></div>`;
 const campoSenha = (id, label, attrs = '') => `<div class="field lx-campo"><label for="${id}">${label}</label><div class="lx-senha"><input id="${id}" type="password" ${attrs}><button type="button" class="lx-olho" data-act="verSenha" aria-label="Mostrar a senha" aria-pressed="false">${IC.olho}</button></div></div>`;
@@ -108,7 +108,8 @@ const LOGIN = {
       ${campo('l-cpf', 'CPF', `inputmode="numeric" autocomplete="username" placeholder="000.000.000-00" value="${esc(fmtCPF(CPF))}" data-cpf`)}
       ${campoSenha('l-senha', 'Senha', 'autocomplete="current-password"')}
       <button class="lx-btn grande">Entrar ${IC.arrow}</button></form>
-    <button class="lx-link" data-act="ir" data-v="codigo">Primeiro acesso ou esqueci a senha</button>`),
+    <button class="lx-link" data-act="ir" data-v="codigo">Primeiro acesso ou esqueci a senha</button>
+    <div class="lx-novo"><span>Ainda não tem cadastro na biblioteca?</span><button class="lx-btn claro" data-act="ir" data-v="cadastro">${IC.user || ''}Criar meu cadastro</button></div>`),
   codigo: () => card(`<form class="lx-form" data-form="codigo">
       ${campo('c-cpf', 'CPF', `inputmode="numeric" placeholder="000.000.000-00" value="${esc(fmtCPF(CPF))}" data-cpf`)}
       <button class="lx-btn grande">Enviar código por e-mail</button></form>
@@ -130,7 +131,46 @@ const LOGIN = {
       <button class="lx-btn grande">Salvar senha e entrar</button></form>
     <div class="lx-ent-links"><button class="lx-link" data-act="ir" data-v="entrar">${IC.left} Voltar</button></div>`,
     'Criar a sua senha', 'Digite o código que chegou no seu e-mail (confira também a caixa de spam).'),
+  // versão 2.5: cadastro feito pela própria pessoa (maiores de 18 anos)
+  cadastro: () => card(`<form class="lx-form" data-form="cadastro" novalidate>
+      ${campo('k-nome', 'Nome completo', `autocomplete="name" maxlength="150" value="${esc(CAD.nome || '')}"`)}
+      <div class="lx-duas">${campo('k-cpf', 'CPF', `inputmode="numeric" placeholder="000.000.000-00" value="${esc(fmtCPF(CAD.cpf || ''))}" data-cpf`)}
+      ${campo('k-nasc', 'Data de nascimento', `type="date" max="${hoje()}" value="${esc(CAD.nascimento || '')}" data-ch="cadNasc"`)}</div>
+      ${campo('k-email', `E-mail <span class="lx-opc" data-menor ${cadMenor() ? '' : 'hidden'}>(opcional)</span>`, `type="email" autocomplete="email" maxlength="150" value="${esc(CAD.email || '')}"`)}
+      ${campo('k-tel', `Telefone (WhatsApp) <span class="lx-opc" data-menor ${cadMenor() ? '' : 'hidden'}>(opcional)</span>`, `type="tel" inputmode="tel" autocomplete="tel" placeholder="(54) 9 9999-9999" maxlength="20" value="${esc(CAD.telefone || '')}"`)}
+      ${campo('k-end', 'Endereço', `autocomplete="street-address" maxlength="250" placeholder="Rua, número, bairro e cidade" value="${esc(CAD.endereco || '')}"`)}
+      <fieldset class="lx-resp" id="k-resp" ${cadMenor() ? '' : 'hidden'}><legend>Responsável legal</legend>
+        <p>Menores de 18 anos se cadastram com um responsável. O código de confirmação vai para o e-mail dele, e a biblioteca aprova o cadastro antes dos empréstimos.</p>
+        ${campo('k-rnome', 'Nome completo do responsável', `maxlength="150" value="${esc(R.nome || '')}"`)}
+        <div class="lx-duas">${campo('k-rcpf', 'CPF do responsável', `inputmode="numeric" placeholder="000.000.000-00" value="${esc(fmtCPF(R.cpf || ''))}" data-cpf`)}
+        <div class="field lx-campo"><label for="k-rpar">Parentesco</label><select id="k-rpar"><option value="">Escolha…</option>${PARENTESCOS.map(x => `<option ${R.parentesco === x ? 'selected' : ''}>${x}</option>`).join('')}</select></div></div>
+        ${campo('k-rtel', 'Telefone (WhatsApp) do responsável', `type="tel" inputmode="tel" placeholder="(54) 9 9999-9999" maxlength="20" value="${esc(R.telefone || '')}"`)}
+        ${campo('k-remail', 'E-mail do responsável', `type="email" maxlength="150" value="${esc(R.email || '')}"`)}
+        <p class="lx-ent-nota">O menor precisa ter CPF próprio. Sem CPF, o cadastro é feito na biblioteca.</p>
+      </fieldset>
+      <label class="lx-aceite"><input type="checkbox" id="k-aceite" ${CAD.aceite ? 'checked' : ''}><span>Li e aceito a <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a>${cadMenor() ? ' (o responsável aceita pelo menor)' : ''}. Os dados são usados só pela biblioteca, para empréstimos e avisos.</span></label>
+      <button class="lx-btn grande">Continuar ${IC.arrow}</button></form>
+    <div class="lx-ent-links"><button class="lx-link" data-act="ir" data-v="entrar">${IC.left} Já tenho cadastro</button></div>
+    <p class="lx-ent-nota">Associados da casa já têm cadastro: use "Primeiro acesso".</p>`,
+    'Criar meu cadastro', 'Preencha seus dados. Vamos enviar um código para o seu e-mail para confirmar.'),
+  cadConf: () => card(`<form class="lx-form" data-form="cadConf">
+      ${campo('kc-cod', 'Código de 6 dígitos', 'inputmode="numeric" autocomplete="one-time-code" maxlength="6"')}
+      ${campoSenha('kc-senha', 'Crie uma senha (mínimo 6 caracteres)', 'autocomplete="new-password" minlength="6" maxlength="64"')}
+      ${campoSenha('kc-senha2', 'Repita a senha', 'autocomplete="new-password" maxlength="64"')}
+      <button class="lx-btn grande">Confirmar e entrar</button></form>
+    <div class="lx-ent-links"><button class="lx-link" data-act="cadReenviar">Reenviar o código</button><button class="lx-link" data-act="ir" data-v="cadastro">${IC.left} Corrigir meus dados</button></div>`,
+    CAD.menor ? 'Confirmação do responsável' : 'Confirme o seu e-mail', `Enviamos um código para <b>${esc(CAD.mascara || 'o seu e-mail')}</b>${CAD.menor ? ', o e-mail do responsável' : ''} (confira também a caixa de spam). Ele vale por 15 minutos.`),
 };
+const CAD = {}, R = {};
+const PARENTESCOS = ['Mãe', 'Pai', 'Avó', 'Avô', 'Tia', 'Tio', 'Irmã', 'Irmão', 'Tutor(a) legal', 'Outro'];
+const cadMenor = () => !!CAD.nascimento && idadeEm(CAD.nascimento, hoje()) < 18;
+const cadDados = () => {
+  const d = { nome: $('#k-nome').value.trim(), cpf: $('#k-cpf').value, nascimento: $('#k-nasc').value, email: $('#k-email').value.trim(), telefone: $('#k-tel').value.trim(), endereco: $('#k-end').value.trim(), aceite: $('#k-aceite').checked };
+  Object.assign(R, { nome: $('#k-rnome').value.trim(), cpf: $('#k-rcpf').value, parentesco: $('#k-rpar').value, telefone: $('#k-rtel').value.trim(), email: $('#k-remail').value.trim() });
+  if (d.nascimento && idadeEm(d.nascimento, hoje()) < 18) d.resp = Object.assign({}, R);
+  return d;
+};
+const idadeEm = (n, h) => { const [y, m, d] = n.split('-').map(Number), [Y, M, D] = h.split('-').map(Number); return Y - y - (M < m || (M === m && D < d) ? 1 : 0); };
 
 /* ---------- moldura (versão 2.0): barra de navegação translúcida no topo, barra de abas flutuante no celular e menu da conta ---------- */
 const PAGINAS = () => [['inicio', 'Início', IC.home], ['catalogo', 'Catálogo Físico', IC.book], ['virtual', 'Biblioteca Virtual', IC.pdf, '', !D.leitor.emDia], ['cantigas', 'Cantigas', IC.music]].filter(x => modVer(x[0]));
@@ -224,7 +264,7 @@ function inicio() {
         ${temas.length ? `<div class="lx-sug"><span>Sugestões:</span>${temas.slice(0, 4).map(g => `<button data-act="irGen" data-id="${esc(g)}">${esc(genNome(g))}</button>`).join('')}</div>` : ''}` : ''}</div>
       <div class="lx-hero-arte" aria-hidden="true"><div class="lx-luz"></div>${leque(capas)}</div>
     </section>
-    ${D.bloqueios.length ? `<div class="note warn lx-aviso"><b>No momento você não pode retirar livros</b><span>${D.bloqueios.map(esc).join(' ')}</span></div>` : ''}
+    ${avisoBloqueio()}
     ${status.length ? `<section class="lx-status" aria-label="Seus livros e pedidos">${status.join('')}</section>` : ''}
     <section class="lx-sec"><header class="lx-sec-cab"><h2>Por onde começar.</h2></header><div class="lx-caminhos n${cams.length}">${cams.join('')}</div></section>
     ${modVer('catalogo') ? prateleira('dest', 'Chegaram ao acervo.', novosItens, `<button class="lx-mais" data-act="pg" data-pg="catalogo">Ver o catálogo ${IC.right}</button>`) : ''}
@@ -294,7 +334,8 @@ function listaObras() {
       <p class="lx-disp ${o.disp ? 'ok' : ''}"><i></i>${pend.has(o.id) ? 'Pedido feito' : dispCurto(o)}</p></div>
     ${pend.has(o.id) ? '' : pedirBt(o, pend)}</article>`).join('')}</div>`;
 }
-const avisoBloqueio = () => D.bloqueios.length ? `<div class="note warn lx-aviso"><b>No momento você não pode retirar livros</b><span>${D.bloqueios.map(esc).join(' ')}</span></div>` : '';
+const avisoBloqueio = () => D.leitor.aguardando ? `<div class="note info lx-aviso"><b>Seu cadastro aguarda aprovação da biblioteca</b><span>Você já pode consultar o acervo${modVer('virtual') ? ' e ler os livros digitais' : ''}. Como você tem menos de 18 anos, a biblioteca confere o cadastro antes de liberar os pedidos de retirada. Avisaremos por e-mail.</span></div>`
+  : D.bloqueios.length ? `<div class="note warn lx-aviso"><b>No momento você não pode retirar livros</b><span>${D.bloqueios.map(esc).join(' ')}</span></div>` : '';
 function catalogo() {
   if (!modOk('catalogo')) return manutPagina('catalogo', 'Catálogo Físico');
   if (F.id) { const o = D.obras.find(x => x.id === F.id); if (o) return obraTela(o); F.id = ''; }
@@ -554,6 +595,7 @@ const FAQ = [
   ['Como peço um livro?', 'No Catálogo Físico, toque em "Pedir retirada". O livro fica separado para você por alguns dias. Quando a biblioteca confirmar, você recebe o protocolo de empréstimo para assinar e retira o livro.'],
   ['Como assino o protocolo pelo gov.br?', 'O protocolo chega no seu e-mail em PDF. Acesse assinador.iti.br, entre com a sua conta gov.br (nível prata ou ouro), assine no campo "Assinatura do usuário" e responda o e-mail com o PDF assinado. Se preferir, assine no papel na biblioteca.'],
   ['Qual o prazo para devolver?', 'O prazo aparece em Meu Perfil, em "Comigo agora". Se precisar de mais tempo, fale com a biblioteca para renovar antes do vencimento.'],
+  ['Como faço meu cadastro?', 'Na tela de entrada, toque em "Criar meu cadastro". Maiores de 18 anos já podem pedir livros logo depois de confirmar o e-mail. Menores de 18 anos informam os dados de um responsável, que recebe o código de confirmação; os pedidos liberam quando a biblioteca aprovar. Menor sem CPF próprio faz o cadastro na biblioteca.'],
   ['Esqueci a minha senha.', 'Na tela de entrada, use "Primeiro acesso ou esqueci a senha": enviamos um código para o seu e-mail. Sem e-mail no cadastro, peça o código a um operador da biblioteca.'],
   ['Posso baixar ou imprimir os livros digitais?', 'Não. Os livros da Biblioteca Virtual são lidos só aqui no portal, e cada página mostra o nome de quem está lendo. O portal lembra a última página que você leu em cada livro.'],
   ['O portal registra o que eu acesso?', 'Sim. Para cuidar do acervo, a biblioteca registra as entradas no portal e os livros, cantigas e páginas abertos, guardados por 12 meses. Só os administradores da biblioteca veem esses registros, que não são compartilhados com ninguém.'],
@@ -672,6 +714,7 @@ function render() {
 /* ---------- ações ---------- */
 const ACT = {
   ir: t => { V = t.dataset.v; render(); },
+  cadReenviar: () => run(async () => { if (!CAD.cpf) { V = 'cadastro'; render(); return; } const r = await api('leitor.cadastroInicio', Object.assign({ nome: CAD.nome, cpf: CAD.cpf, nascimento: CAD.nascimento, email: CAD.email, telefone: CAD.telefone, endereco: CAD.endereco, aceite: CAD.aceite }, cadMenor() ? { resp: Object.assign({}, R) } : {}), 'Enviando o código…'); CAD.mascara = r.email; toast(`Novo código enviado para ${r.email}.`); }),
   pg: t => irPara(t.dataset.pg),
   menu: () => { MENU = true; render(); const b = $('.lp-sheet button'); if (b) b.focus(); },
   tema: t => { TEMA.set(t.dataset.t); render(); },
@@ -726,6 +769,21 @@ const FORMS = {
     CPF = $('#s-cpf').value; const s1 = $('#s-senha').value;
     if (s1 !== $('#s-senha2').value) { toast('As senhas não são iguais.', 'bad'); return; }
     const r = await api('leitor.senha', { cpf: CPF, codigo: $('#s-cod').value, senha: s1, aparelho: APARELHO }, 'Salvando…'); ls.set('bibLeitor', r.token); toast('Senha salva!'); await carregar();
+  }),
+  cadastro: () => run(async () => {
+    const d = cadDados(); Object.assign(CAD, d);
+    if (d.nome.split(/\s+/).filter(Boolean).length < 2) { toast('Informe o nome completo.', 'bad'); $('#k-nome').focus(); return; }
+    if (!d.nascimento) { toast('Informe a data de nascimento.', 'bad'); $('#k-nasc').focus(); return; }
+    if (d.resp && d.resp.nome.split(/\s+/).filter(Boolean).length < 2) { toast('Informe o nome completo do responsável.', 'bad'); $('#k-rnome').focus(); return; }
+    if (d.resp && !d.resp.parentesco) { toast('Informe o parentesco do responsável.', 'bad'); $('#k-rpar').focus(); return; }
+    if (!d.aceite) { toast('Para criar o cadastro, aceite a Política de Privacidade.', 'bad'); return; }
+    try { const r = await api('leitor.cadastroInicio', d, 'Enviando o código…'); CAD.mascara = r.email; CAD.menor = !!r.menor; CPF = d.cpf; V = 'cadConf'; render(); toast(`Código enviado para ${r.email}.`); }
+    catch (e) { if (e.code === 'DUP') { CPF = d.cpf; V = 'codigo'; render(); } throw e; }
+  }),
+  cadConf: () => run(async () => {
+    const s1 = $('#kc-senha').value; if (s1 !== $('#kc-senha2').value) { toast('As senhas não são iguais.', 'bad'); return; }
+    const r = await api('leitor.cadastroConfirmar', { cpf: CAD.cpf, codigo: $('#kc-cod').value, senha: s1, aparelho: APARELHO }, 'Criando o cadastro…');
+    ls.set('bibLeitor', r.token); [CAD, R].forEach(o => Object.keys(o).forEach(k => delete o[k])); toast('Cadastro criado! Bem-vindo(a) à biblioteca.'); await carregar();
   }),
   trocar: () => run(async () => {
     const n = $('#t-nova').value; if (n !== $('#t-nova2').value) { toast('As senhas novas não são iguais.', 'bad'); return; }
@@ -849,3 +907,10 @@ ACT.manutTentar = () => { MANUT = null; if (token()) run(carregar); else { V = '
 ['oGen', 'dGen', 'cSec'].forEach(k => { const f = ACT[k]; ACT[k] = (t, e) => { const naGav = !!t.closest('.gav'); f(t, e); if (!naGav) return; const temSub = k === 'cSec' && t.dataset.id && C && C.secoes.some(x => x.paiId === t.dataset.id); if (temSub) gavAbrir(); else modal(''); }; });
 function estadoPortal() { try { fetch(CFG.API_URL, { method: 'POST', body: JSON.stringify({ action: 'leitor.estado', payload: {} }), redirect: 'follow' }).then(r => r.json()).then(j => { if (j.ok) { EST = j.data.result; if (V === 'entrar') render(); } }).catch(() => { }); } catch (e) { } }
 estadoPortal();
+// versão 2.5: no cadastro, a data de nascimento mostra ou esconde os dados do responsável (menor de 18 anos)
+document.addEventListener('change', e => {
+  if (e.target.dataset.ch !== 'cadNasc') return;
+  CAD.nascimento = e.target.value; const m = cadMenor(), b = $('#k-resp'); if (b) b.hidden = !m;
+  document.querySelectorAll('[data-menor]').forEach(x => { x.hidden = !m; });
+  const ac = $('.lx-aceite span'); if (ac) ac.innerHTML = `Li e aceito a <a href="privacidade.html" target="_blank" rel="noopener">Política de Privacidade</a>${m ? ' (o responsável aceita pelo menor)' : ''}. Os dados são usados só pela biblioteca, para empréstimos e avisos.`;
+});

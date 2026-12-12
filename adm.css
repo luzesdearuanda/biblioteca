@@ -310,3 +310,9 @@ body.adm h1,body.adm h2,body.adm h3{font-family:var(--f-display);letter-spacing:
   .adm .cat-card{padding:10px;gap:12px;border-radius:16px}
   .adm .cat-capa{flex-basis:46px;width:46px;height:68px}
 }
+
+/* Versão 2.5 — cadastro pelo portal e responsável legal */
+.resp-box{border:1px solid var(--line,#d9dee5);border-radius:12px;padding:14px 16px 6px;margin:0;display:grid;gap:10px}
+.resp-box legend{font-weight:700;padding:0 6px}
+.resp-box .fields{margin-top:4px}
+.note .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
