@@ -428,7 +428,7 @@ function shell(content) {
   const nav = NAV.filter(n => !n.admin || isAdmin()).map(n => n.sec ? `<div class="nav-sec">${n.sec}</div>` :
     `<button data-act="go" data-v="${n.id}" ${cur === n.id ? 'aria-current="page"' : ''}>${ic(n.ic)}<span>${n.label}</span>${n.badge && n.badge() ? `<span class="count">${n.badge()}</span>` : ''}</button>`).join('');
   const k = kpis();
-  const bn = (id, label, icn, extra = '') => `<button data-act="go" data-v="${id}" ${cur === id ? 'aria-current="page"' : ''} ${extra}>${icn}<span>${label}</span></button>`;
+  const bn = (id, label, icn, badge = 0, cls = '') => `<button class="${cls}" data-act="go" data-v="${id}" ${cur === id && !UI.menu ? 'aria-current="page"' : ''}><span class="bn-ic">${ic(icn)}${badge ? `<span class="dot">${cnt(badge)}</span>` : ''}</span><span class="bn-lb">${label}</span></button>`;
   return `
   <div class="shell">
     <aside class="side">
@@ -442,30 +442,34 @@ function shell(content) {
     </div>
   </div>
   <nav class="bottom-nav" aria-label="Navegação">
-    ${bn('inicio', 'Início', ic('home'))}
-    ${bn('catalogo', 'Catálogo', ic('book'))}
-    <button class="main-act" data-act="go" data-v="emprestar" ${cur === 'emprestar' ? 'aria-current="page"' : ''}><span class="ic">${ic('swap')}</span><span>Emprestar</span></button>
-    <button data-act="go" data-v="emprestados" ${cur === 'emprestados' ? 'aria-current="page"' : ''}>${ic('list')}<span>Emprestados</span>${k.atrasados ? `<span class="dot">${k.atrasados}</span>` : ''}</button>
-    <button data-act="menu" ${['usuarios', 'estantes', 'etiquetas', 'alertas', 'auditoria', 'ocorrencias', 'configuracoes', 'operadores', 'atividades', 'acessos', 'pedidos', 'cantigas', 'virtual'].includes(cur) ? 'aria-current="page"' : ''}>${ic('more')}<span>Mais</span>${k.ocPend + solPend().length ? `<span class="dot">${k.ocPend + solPend().length}</span>` : ''}</button>
+    ${bn('inicio', 'Início', 'home')}
+    ${bn('catalogo', 'Catálogo', 'book')}
+    ${bn('emprestar', 'Emprestar', 'swap', 0, 'main-act')}
+    ${bn('emprestados', 'Emprestados', 'list', k.atrasados)}
+    <button data-act="menu" ${UI.menu || MAIS_VIEWS.includes(cur) ? 'aria-current="page"' : ''} aria-haspopup="dialog" aria-expanded="${!!UI.menu}"><span class="bn-ic">${ic('more')}${k.ocPend + solPend().length ? `<span class="dot">${cnt(k.ocPend + solPend().length)}</span>` : ''}</span><span class="bn-lb">Mais</span></button>
   </nav>
-  ${UI.menu ? `<div class="overlay" data-act="menuClose" style="place-items:end stretch;padding:0"></div><div class="sheet-menu" role="menu">
-    <button data-act="go" data-v="pedidos">${ic('bell')} Pedidos do portal${solPend().length ? ` (${solPend().length} aguardando)` : ''}</button>
-    <button data-act="go" data-v="cantigas">${ic('music')} Cantigas</button>
-    <button data-act="go" data-v="virtual">${ic('tablet')} Biblioteca Virtual</button>
-    <button data-act="go" data-v="ocorrencias">${ic('alert')} Ocorrências${k.ocPend ? ` (${k.ocPend} pendentes)` : ''}</button>
-    <button data-act="go" data-v="usuarios">${ic('users')} Usuários autorizados</button>
-    <button data-act="go" data-v="estantes">${ic('shelf')} Estantes e endereços</button>
-    <button data-act="go" data-v="etiquetas">${ic('tag')} Etiquetas</button>
-    <button data-act="go" data-v="alertas">${ic('bell')} Alertas por e-mail</button>
-    <button data-act="go" data-v="auditoria">${ic('clip')} Auditoria do acervo${audAtual() ? ' (em andamento)' : ''}</button>
-    ${isAdmin() ? `<button data-act="go" data-v="configuracoes">${ic('gear')} Configurações</button>
-    <button data-act="go" data-v="operadores">${ic('shield')} Operadores</button>
-    <button data-act="go" data-v="atividades">${ic('clock')} Registro de atividades</button>
-    <button data-act="go" data-v="acessos">${ic('chart')} Acessos do Portal${ACS.resumo && ACS.resumo.problemas ? ` (${ACS.resumo.problemas} problemas)` : ''}</button>` : ''}
-    <button data-act="portal">${ic('portal')} Portal do leitor (nova aba)</button>
-    <button data-act="tema">${ic('tema')} Tema: ${TEMA.nomes[TEMA.get()]}</button>
-    <button data-act="logout">${ic('logout')} Sair (${esc(S.session.email)})</button>
-  </div>` : ''}`;
+  ${UI.menu ? maisMenu(k, cur) : ''}`;
+}
+// versão 2.3: menu "Mais" do celular em folha com seções e blocos
+I.x = '<path d="M6 6l12 12M18 6L6 18"/>';
+const MAIS_VIEWS = ['pedidos', 'ocorrencias', 'estantes', 'etiquetas', 'auditoria', 'virtual', 'cantigas', 'usuarios', 'alertas', 'configuracoes', 'operadores', 'atividades', 'acessos'];
+const cnt = n => n > 9 ? '9+' : String(n);
+function maisMenu(k, cur) {
+  const tile = (v, label, icn, badge) => `<button class="mm-tile" data-act="go" data-v="${v}" ${cur === v ? 'aria-current="page"' : ''}><span class="mm-ic">${ic(icn)}${badge ? `<span class="dot">${cnt(badge)}</span>` : ''}</span><span class="mm-lb">${label}</span></button>`;
+  const sec = (titulo, tiles) => `<section class="mm-sec"><h3>${titulo}</h3><div class="mm-grid">${tiles.join('')}</div></section>`;
+  const t = TEMA.get();
+  return `<div class="overlay mm-overlay" data-act="menuClose"></div>
+  <div class="sheet-menu mm" role="dialog" aria-modal="true" aria-label="Mais opções">
+    <div class="mm-alca" aria-hidden="true"></div>
+    <header class="mm-head"><div class="mm-av" aria-hidden="true">${esc((S.session.nome || S.session.email || '?').trim().charAt(0).toUpperCase())}</div><div class="mm-who"><b>${esc(S.session.nome || S.session.email)}</b><span>${esc(S.session.perfil)} · ${esc(S.session.email)}</span></div><button class="icon-btn mm-x" data-act="menuClose" aria-label="Fechar">${ic('x')}</button></header>
+    <div class="mm-corpo">
+      ${sec('Atendimento', [tile('pedidos', 'Pedidos do portal', 'bell', solPend().length), tile('ocorrencias', 'Ocorrências', 'alert', k.ocPend), tile('usuarios', 'Usuários', 'users')])}
+      ${sec('Acervo', [tile('estantes', 'Estantes', 'shelf'), tile('etiquetas', 'Etiquetas', 'tag'), tile('auditoria', 'Auditoria', 'clip', audAtual() ? '•' : 0), tile('virtual', 'Biblioteca Virtual', 'tablet'), tile('cantigas', 'Cantigas', 'music'), tile('alertas', 'Alertas por e-mail', 'mail')])}
+      ${isAdmin() ? sec('Administração', [tile('configuracoes', 'Configurações', 'gear'), tile('operadores', 'Operadores', 'shield'), tile('atividades', 'Atividades', 'clock'), tile('acessos', 'Acessos do Portal', 'chart', ACS.resumo && ACS.resumo.problemas)]) : ''}
+      <section class="mm-sec"><h3>Tema</h3><div class="seg mm-tema" role="group" aria-label="Tema">${['auto', 'claro', 'escuro'].map(o => `<button data-act="temaSet" data-t="${o}" aria-pressed="${t === o}">${TEMA.nomes[o]}</button>`).join('')}</div></section>
+    </div>
+    <footer class="mm-pe"><button class="btn" data-act="portal">${ic('portal')} Portal do leitor</button><button class="btn mm-sair" data-act="logout">${ic('logout')} Sair</button></footer>
+  </div>`;
 }
 
 /* Tabela de empréstimos reutilizável */
@@ -2310,6 +2314,7 @@ Object.assign(ACT, {
   acessoOperador() { UI.operador = true; try { localStorage.setItem('bibAcesso', 'operador'); } catch (e) { } render(); },
   acessoVoltar() { UI.operador = false; UI.loginMsg = ''; try { localStorage.removeItem('bibAcesso'); } catch (e) { } render(); },
   portal() { UI.menu = false; window.open('leitor.html', '_blank', 'noopener'); render(); },
+  temaSet(t) { TEMA.set(t.dataset.t); render(); },
   tema() { const o = ['auto', 'claro', 'escuro']; TEMA.set(o[(o.indexOf(TEMA.get()) + 1) % 3]); render(); },
   opCurimba(t) { const o = S.operadores.find(x => x.email === t.dataset.email); run(async () => { await api('operador.curimba', { email: o.email, curimba: !o.curimba }); render(); }); },
   gemSalvar() { const k = $('#c-gem').value.trim(); if (!k) { toast('Cole a chave.', 'bad'); return; } run(async () => { const r = await api('config.gemini', { chave: k }); S.geminiOk = r.geminiOk; render(); toast('Transcrição ativada'); }); },

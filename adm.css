@@ -235,3 +235,45 @@ body.adm h1,body.adm h2,body.adm h3{font-family:var(--f-display);letter-spacing:
 #print-root.est-print .est-etq b{display:block;font:700 15pt 'IBM Plex Mono',monospace;letter-spacing:.02em}
 #print-root.est-print .est-etq span{display:block;font-size:7.5pt;line-height:1.2}
 #print-root.est-print .est-etq em{display:block;font-size:7.5pt;font-style:normal;font-weight:700;margin-top:1mm}
+/* Versão 2.3 — barra de baixo e menu "Mais" no celular */
+@media (max-width:900px){
+  .adm .bottom-nav{background:var(--surface);-webkit-backdrop-filter:none;backdrop-filter:none;padding:6px 4px;border-radius:26px;box-shadow:0 8px 28px rgba(10,14,22,.16),0 0 0 1px var(--line)}
+  .adm .bottom-nav button,.adm .bottom-nav button[aria-current="page"]{background:none;border-radius:0;padding:4px 0 2px;gap:3px;color:var(--muted);min-height:54px;align-content:center}
+  .adm .bottom-nav .bn-ic{position:relative;display:grid;place-items:center;width:56px;height:30px;border-radius:999px;transition:background .15s}
+  .adm .bottom-nav .bn-ic svg{width:22px;height:22px}
+  .adm .bottom-nav .bn-lb{font-size:.7rem;font-weight:600;line-height:1.1;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:0 2px}
+  .adm .bottom-nav button[aria-current="page"]{color:var(--brand)}
+  .adm .bottom-nav button[aria-current="page"] .bn-ic{background:color-mix(in srgb,var(--brand) 14%,transparent)}
+  .adm .bottom-nav button[aria-current="page"] .bn-lb{font-weight:700}
+  .adm .bottom-nav .main-act .bn-ic{background:var(--brand);color:var(--on-brand)}
+  .adm .bottom-nav .main-act[aria-current="page"] .bn-ic{background:var(--brand-strong)}
+  .adm .bottom-nav .dot{position:absolute;top:-4px;right:6px;min-width:18px;height:18px;padding:0 5px;display:grid;place-items:center;font:700 .66rem/1 inherit;background:var(--bad);color:#fff;border-radius:999px;box-shadow:0 0 0 2px var(--surface)}
+  .adm .mm-overlay{background:rgba(10,14,22,.42)}
+  .adm .sheet-menu.mm{display:flex;flex-direction:column;gap:0;max-height:min(86vh,720px);padding:8px 0 0;border-radius:28px 28px 0 0;animation:mm-sobe .22s ease-out}
+  @keyframes mm-sobe{from{transform:translateY(24px);opacity:.4}}
+  .adm .mm-alca{width:40px;height:5px;border-radius:9px;background:var(--line);margin:2px auto 8px;flex:none}
+  .adm .mm-head{display:flex;align-items:center;gap:12px;padding:4px 18px 14px;border-bottom:1px solid var(--line);flex:none}
+  .adm .mm-av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;background:var(--brand);color:var(--on-brand);font:700 1.05rem Bitter,Georgia,serif;flex:none}
+  .adm .mm-who{display:grid;min-width:0;flex:1}
+  .adm .mm-who b{font-size:.98rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .adm .mm-who span{font-size:.78rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .adm .mm-x{width:40px;height:40px;border-radius:50%;background:var(--surface-2)}
+  .adm .mm-x svg{width:18px;height:18px}
+  .adm .mm-corpo{overflow-y:auto;overscroll-behavior:contain;padding:6px 14px 10px;display:grid;gap:4px}
+  .adm .mm-sec h3{margin:12px 4px 8px;font-size:.74rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  .adm .mm-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .adm .sheet-menu .mm-tile{display:grid;justify-items:center;align-content:start;gap:8px;padding:12px 4px 10px;border-radius:18px;background:var(--surface-2);border:0;cursor:pointer;color:var(--fg);text-align:center;font-weight:600;min-height:92px}
+  .adm .sheet-menu .mm-tile:active{transform:scale(.97)}
+  .adm .sheet-menu .mm-tile[aria-current="page"]{box-shadow:0 0 0 2px var(--brand)}
+  .adm .mm-ic{position:relative;width:42px;height:42px;border-radius:14px;display:grid;place-items:center;background:var(--surface);color:var(--brand)}
+  .adm .sheet-menu .mm-ic svg{width:22px;height:22px;color:var(--brand)}
+  .adm .mm-lb{font-size:.78rem;line-height:1.2;overflow-wrap:anywhere}
+  .adm .mm-ic .dot{position:absolute;top:-6px;right:-8px;min-width:18px;height:18px;padding:0 5px;display:grid;place-items:center;font:700 .66rem/1 inherit;background:var(--bad);color:#fff;border-radius:999px;box-shadow:0 0 0 2px var(--surface-2)}
+  .adm .mm-tema{display:grid;grid-template-columns:repeat(3,1fr)}
+  .adm .mm-tema button{min-height:40px}
+  .adm .mm-pe{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 14px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);flex:none}
+  .adm .sheet-menu .mm-pe .btn{justify-content:center;border-radius:14px;min-height:46px;display:flex;align-items:center;gap:8px;padding:10px;background:var(--surface-2);font-weight:600}
+  .adm .sheet-menu .mm-pe .mm-sair{color:var(--bad)}
+  .adm .sheet-menu .mm-pe svg{color:currentColor}
+}
+@media (max-width:900px) and (prefers-reduced-motion:reduce){.adm .sheet-menu.mm{animation:none}}
