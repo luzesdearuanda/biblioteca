@@ -594,7 +594,7 @@ function catalogResults() {
   if (!list.length) return `<div class="table-wrap"><div class="empty">Nenhuma obra encontrada para "${esc(q)}". <button class="btn sm" data-act="go" data-v="obraForm">Cadastrar nova obra</button></div></div>`;
   return `<div class="table-wrap cards"><table><thead><tr><th>Obra</th><th>Gênero</th><th>ISBN</th><th>Exemplares</th></tr></thead><tbody>
     ${list.map(o => { const s = exSummary(o.id); return `<tr class="click" data-act="go" data-v="obra" data-id="${o.id}">
-      <td class="lead"><div class="t">${esc(o.titulo)}</div><div class="s">${esc(o.autor)} · ${esc(o.editora)} · ${o.ano}</div></td>
+      <td class="lead"><div class="t">${esc(o.titulo)}</div><div class="s">${esc(o.autor)} · ${esc(o.editora)} · ${o.ano || 's.d.'}</div></td>
       <td data-label="Gênero">${esc(generoNome(o.genero))} <span class="chip mono">${esc(o.genero)}</span></td>
       <td data-label="ISBN" class="mono small">${o.isbn ? esc(o.isbn) : '<span class="chip">Sem ISBN</span>'}</td>
       <td data-label="Exemplares"><div class="t num">${s.total}</div><div class="s">${s.txt}</div></td></tr>`; }).join('')}
@@ -624,7 +624,7 @@ VIEWS.obra = {
       <section class="panel"><dl class="facts">
         <div><dt>ISBN</dt><dd class="mono">${o.isbn ? esc(o.isbn) : 'Sem ISBN'}</dd></div>
         <div><dt>Editora</dt><dd>${esc(o.editora)}</dd></div>
-        <div><dt>Ano</dt><dd>${o.ano}</dd></div>
+        <div><dt>Ano</dt><dd>${o.ano || 'Sem data (s.d.)'}</dd></div>
         <div><dt>Edição</dt><dd>${esc(o.edicao || '—')}</dd></div>
         <div><dt>Idioma</dt><dd>${esc(o.idioma || '—')}</dd></div>
         <div><dt>Gênero</dt><dd>${esc(generoNome(o.genero))} <span class="chip mono">${esc(o.genero)}</span></dd></div>
@@ -680,7 +680,7 @@ VIEWS.obraForm = {
             <div class="inline"><select id="f-genero" data-ch="obraGen"><option value="">Escolha o gênero…</option>${gens.map(g => `<option value="${g.sigla}" ${o && o.genero === g.sigla ? 'selected' : ''}>${esc(g.nome)} (${g.sigla})</option>`).join('')}</select>${isAdmin() ? `<button type="button" class="btn" data-act="genNew" aria-label="Novo gênero">${ic('plus')}</button>` : ''}</div>
             <span class="hint">${ed ? 'Exemplares já cadastrados mantêm o código atual. Novos exemplares usam a sigla do gênero escolhido.' : isAdmin() ? 'A sigla entra no código da etiqueta. Use + para criar um gênero.' : 'A sigla entra no código da etiqueta. Gênero faltando? Peça ao administrador.'}</span><span class="msg" id="m-genero"></span></div>
           <div class="field"><label for="f-editora">Editora <span class="req">*</span></label><input id="f-editora" value="${v('editora')}"><span class="msg" id="m-editora"></span></div>
-          <div class="field"><label for="f-ano">Ano de publicação <span class="req">*</span></label><input id="f-ano" inputmode="numeric" maxlength="4" value="${v('ano')}"><span class="msg" id="m-ano"></span></div>
+          <div class="field"><label for="f-ano">Ano de publicação <span class="req">*</span></label><input id="f-ano" inputmode="numeric" maxlength="4" value="${o && !o.ano ? '' : v('ano')}" ${o && !o.ano ? 'disabled' : ''}><label class="check small"><input type="checkbox" id="f-semdata" data-ch="semData" ${o && !o.ano ? 'checked' : ''}> Sem data (s.d.)</label><span class="hint">Marque quando o livro não traz o ano de publicação.</span><span class="msg" id="m-ano"></span></div>
           <div class="field"><label for="f-edicao">Edição</label><input id="f-edicao" value="${v('edicao')}" placeholder="Ex.: 3ª edição"></div>
           <div class="field"><label for="f-idioma">Idioma</label><input id="f-idioma" value="${v('idioma', 'Português')}"></div>
           <div class="field full"><label for="f-obs">Observações</label><textarea id="f-obs">${v('obs')}</textarea></div>
@@ -1343,7 +1343,7 @@ function pararCamera() {
 function avisoIsbnCadastrado(o) {
   const s = exSummary(o.id);
   openModal(`<h2>Este ISBN já está cadastrado</h2>
-    <div class="result"><span class="big">${esc(o.titulo)}</span><span class="small">${esc(o.autor)} · ${esc(o.editora)} · ${o.ano || 's/ano'} · ISBN ${esc(o.isbn)}</span><span class="small muted">${plural(s.total, 'exemplar', 'exemplares')} · ${s.txt}</span></div>
+    <div class="result"><span class="big">${esc(o.titulo)}</span><span class="small">${esc(o.autor)} · ${esc(o.editora)} · ${o.ano || 's.d.'} · ISBN ${esc(o.isbn)}</span><span class="small muted">${plural(s.total, 'exemplar', 'exemplares')} · ${s.txt}</span></div>
     <p>Se for mais uma cópia deste livro, abra a obra e use <b>Adicionar exemplar</b>.</p>
     <div class="modal-actions"><button class="btn" data-act="close">Fechar</button><button class="btn primary" data-act="scanAbrirObra" data-id="${o.id}">Abrir a obra</button></div>`);
 }
@@ -1710,6 +1710,7 @@ async function openLibBusca(q) {
 function fillFromGB(r) {
   const set = (id, v) => { const el = $(id); if (el && v) el.value = v; };
   set('#f-isbn', r.isbn); set('#f-titulo', r.titulo); set('#f-autor', r.autor); set('#f-editora', r.editora); set('#f-ano', r.ano); set('#f-idioma', r.idioma);
+  const sd = $('#f-semdata'); if (sd && r.ano && sd.checked) { sd.checked = false; CHG.semData(sd); $('#f-ano').value = r.ano; }
   const cb = $('#f-semisbn'); if (cb && r.isbn) { cb.checked = false; CHG.semIsbn(cb); }
   const fontes = (r.fontes || [r.fonte || 'Google Books']).join(' + ');
   if (!UI.obCapa && $('#ob-capas')) ACT.obCapaBuscar(); // versão 1.10: já mostra as capas encontradas para escolher
@@ -1725,7 +1726,7 @@ function salvarObra(p) {
       if (e.code !== 'DUP') throw e;
       const dup = obra(e.extra.obraId); UI.pendingObra = p; const s = exSummary(dup.id);
       openModal(`<h2>${e.extra.isbn ? 'Este ISBN já está cadastrado' : 'Já existe uma obra semelhante'}</h2>
-        <div class="result"><span class="big">${esc(dup.titulo)}</span><span class="small">${esc(dup.autor)} · ${esc(dup.editora)} · ${dup.ano}${dup.isbn ? ` · ISBN ${esc(dup.isbn)}` : ''}</span><span class="small muted">${plural(s.total, 'exemplar', 'exemplares')} · ${s.txt}</span></div>
+        <div class="result"><span class="big">${esc(dup.titulo)}</span><span class="small">${esc(dup.autor)} · ${esc(dup.editora)} · ${dup.ano || 's.d.'}${dup.isbn ? ` · ISBN ${esc(dup.isbn)}` : ''}</span><span class="small muted">${plural(s.total, 'exemplar', 'exemplares')} · ${s.txt}</span></div>
         <p>Você quer adicionar ${plural(p.qtd, 'novo exemplar', 'novos exemplares')} a esta obra?</p>
         <div class="modal-actions" style="justify-content:stretch;flex-direction:column">
           <button class="btn primary" data-act="dupAdd" data-id="${dup.id}">Sim, adicionar ${plural(p.qtd, 'exemplar', 'exemplares')} a esta obra</button>
@@ -1751,12 +1752,12 @@ const FORM = {
     ok = fieldErr('isbn', !semIsbn && !isbnRaw ? 'Informe o ISBN ou marque "Livro sem ISBN".' : !semIsbn && ![10, 13].includes(isbnD.length) ? 'ISBN deve ter 10 ou 13 dígitos.' : '') && ok;
     ['titulo', 'autor', 'editora'].forEach(k => { ok = fieldErr(k, val(k) ? '' : 'Campo obrigatório.') && ok; });
     ok = fieldErr('genero', $('#f-genero').value ? '' : 'Escolha o gênero.') && ok;
-    const ano = parseInt(val('ano'));
-    ok = fieldErr('ano', !val('ano') ? 'Campo obrigatório.' : (!/^\d{4}$/.test(val('ano')) || ano < 1450 || ano > Y) ? `Informe um ano entre 1450 e ${Y}.` : '') && ok;
+    const semData = !!($('#f-semdata') && $('#f-semdata').checked), ano = semData ? 0 : parseInt(val('ano'));
+    ok = fieldErr('ano', semData ? '' : !val('ano') ? 'Campo obrigatório.' : (!/^\d{4}$/.test(val('ano')) || ano < 1450 || ano > Y) ? `Informe um ano entre 1450 e ${Y}.` : '') && ok;
     let qtd = 0, local = '';
     if (!ed) { qtd = parseInt(val('qtd')); local = val('local'); ok = fieldErr('qtd', !(qtd >= 1 && qtd <= 50) ? 'Entre 1 e 50.' : '') && ok; ok = fieldErr('local', local ? '' : 'Campo obrigatório.') && ok; }
     if (!ok) { $('.field.err input, .field.err select')?.focus(); return; }
-    const p = { id: P.id || '', isbn: semIsbn ? '' : isbnRaw, semIsbn, titulo: val('titulo'), autor: val('autor'), genero: $('#f-genero').value, editora: val('editora'), ano, edicao: val('edicao'), idioma: val('idioma'), obs: val('obs'), capa: UI.obCapa || '', qtd, local };
+    const p = { id: P.id || '', isbn: semIsbn ? '' : isbnRaw, semIsbn, titulo: val('titulo'), autor: val('autor'), genero: $('#f-genero').value, editora: val('editora'), ano, semData, edicao: val('edicao'), idioma: val('idioma'), obs: val('obs'), capa: UI.obCapa || '', qtd, local };
     salvarObra(p);
   },
   usuario() {
@@ -1817,6 +1818,7 @@ const INP = {
 const CHG = {
   catCat(el) { P.cat = el.value; $('#cat-res').innerHTML = catalogResults(); },
   obraGen(el) { const pv = $('#cod-preview'); if (pv) pv.innerHTML = codPreview(); fieldErr('genero', ''); },
+  semData(el) { const i = $('#f-ano'); i.disabled = el.checked; if (el.checked) { i.value = ''; fieldErr('ano', ''); } else i.focus(); },
   semIsbn(el) { const i = $('#f-isbn'); i.disabled = el.checked; i.nextElementSibling.disabled = el.checked; const sc = $('[data-act="scanIsbnForm"]'); if (sc) sc.disabled = el.checked; if (el.checked) { i.value = ''; fieldErr('isbn', ''); } },
   loanEmp(el) { UI.draft.dataEmp = el.value; UI.draft.dataPrev = el.value ? addDays(el.value, S.config.prazo) : ''; render(); },
   loanPrev(el) { UI.draft.dataPrev = el.value; render(); },

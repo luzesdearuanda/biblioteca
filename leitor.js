@@ -308,7 +308,7 @@ function catalogo() {
     ${avisoBloqueio()}<div id="lista">${listaObras()}</div>`;
 }
 function obraTela(o) {
-  const dados = [['Editora', o.editora], ['Ano', o.ano], ['Edição', o.edicao], ['Gênero', o.genero && genNome(o.genero)], ['Idioma', o.idioma], ['ISBN', o.isbn], ['No acervo desde', fmtD(o.desde)]].filter(x => x[1]);
+  const dados = [['Editora', o.editora], ['Ano', o.ano || 'Sem data'], ['Edição', o.edicao], ['Gênero', o.genero && genNome(o.genero)], ['Idioma', o.idioma], ['ISBN', o.isbn], ['No acervo desde', fmtD(o.desde)]].filter(x => x[1]);
   const pend = pendentes(), mesmos = D.obras.filter(x => x.id !== o.id && x.genero && x.genero === o.genero).slice(0, 12);
   const u = capaUrl(o);
   return `<div class="lx-voltar ct-topo"><button class="lx-link" data-act="oVoltar">${IC.left} Catálogo físico</button></div>
