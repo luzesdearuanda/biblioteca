@@ -597,21 +597,32 @@ function catalogResults() {
     return false;
   }).sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR'));
   if (!list.length) return `<div class="table-wrap"><div class="empty">Nenhuma obra encontrada para "${esc(q)}". <button class="btn sm" data-act="go" data-v="obraForm">Cadastrar nova obra</button></div></div>`;
-  return `<div class="table-wrap cards"><table><thead><tr><th>Obra</th><th>Gênero</th><th>ISBN</th><th>Exemplares</th></tr></thead><tbody>
-    ${list.map(o => { const s = exSummary(o.id); return `<tr class="click" data-act="go" data-v="obra" data-id="${o.id}">
-      <td class="lead"><div class="t">${esc(o.titulo)}</div><div class="s">${esc(o.autor)} · ${esc(o.editora)} · ${o.ano || 's.d.'}</div></td>
-      <td data-label="Gênero">${esc(generoNome(o.genero))} <span class="chip mono">${esc(o.genero)}</span></td>
-      <td data-label="ISBN" class="mono small">${o.isbn ? esc(o.isbn) : '<span class="chip">Sem ISBN</span>'}</td>
-      <td data-label="Exemplares"><div class="t num">${s.total}</div><div class="s">${s.txt}</div></td></tr>`; }).join('')}
-    </tbody></table></div><p class="small muted">${plural(list.length, 'obra', 'obras')} · clique para ver os exemplares</p>`;
+  // versão 2.4: lista em cartões compactos (capa, gênero, disponibilidade e endereço), carregada em partes
+  const max = UI.catMax || 60, mostra = list.slice(0, max);
+  return `<p class="small muted cat-tot">${plural(list.length, 'obra', 'obras')}${P.q || P.cat ? ' encontradas' : ''} · toque para ver os exemplares</p>
+    <div class="cat-lista">${mostra.map(catCard).join('')}</div>
+    ${list.length > max ? `<button class="btn cat-mais" data-act="catMais">Mostrar mais (${list.length - max})</button>` : ''}`;
+}
+function catCard(o) {
+  const ex = S.exemplares.filter(e => e.obraId === o.id && e.status !== 'Baixado'), disp = ex.filter(e => e.status === 'Disponível').length;
+  const cor = window.EST ? EST.corGen(o.genero) : 'var(--brand)';
+  const ends = window.EST ? [...new Set(ex.map(e => e.enderecoId && EST.ender(e.enderecoId) ? EST.ender(e.enderecoId).codigo : ''))] : [];
+  const endTxt = !ex.length ? '' : ends.length === 1 && ends[0] ? ends[0] : ends.filter(Boolean).length ? ends.filter(Boolean).join(', ') + (ends.includes('') ? ' + sem endereço' : '') : 'Sem endereço';
+  const st = !ex.length ? ['Baixado', 'mute'] : disp === ex.length ? [ex.length > 1 ? `${disp} disponíveis` : 'Disponível', 'ok'] : disp ? [`${disp} de ${ex.length} disponíveis`, 'ok'] : [ex.some(e => e.status === 'Emprestado') ? (ex.length > 1 ? 'Todos emprestados' : 'Emprestado') : (ex[0].status), ex.some(e => e.status === 'Emprestado') ? 'info' : 'warn'];
+  const capa = o.capa ? `<img src="${esc(o.capa)}" alt="" loading="lazy" decoding="async">` : `<span style="--c:${cor}">${esc((o.titulo || '?').trim().charAt(0).toUpperCase())}</span>`;
+  return `<button class="cat-card" data-act="go" data-v="obra" data-id="${o.id}">
+    <span class="cat-capa">${capa}</span>
+    <span class="cat-info"><b class="cat-tit">${esc(o.titulo)}</b><span class="cat-sub">${esc(o.autor)} · ${esc(o.editora)} · ${o.ano || 's.d.'}</span>
+      <span class="cat-tags"><span class="cat-gen" style="--c:${cor}"><i></i>${esc(generoNome(o.genero))}</span>${pill(st[0], st[1])}${endTxt ? `<span class="cat-end ${endTxt === 'Sem endereço' ? 'sem' : ''}">${ic('pin')}${esc(endTxt)}</span>` : ''}</span></span>
+  </button>`;
 }
 VIEWS.catalogo = {
   render() {
     const cats = [...new Set(S.obras.map(o => o.genero))].sort((a, b) => generoNome(a).localeCompare(generoNome(b), 'pt-BR'));
     return `<div class="page-head"><div><h1>Catálogo</h1><p class="sub">${S.obras.length} títulos · ${kpis().exemplares} exemplares. Cada exemplar físico tem seu próprio código de etiqueta.</p></div>
-      <div class="inline wrap">${S.obras.some(o => !o.capa) ? `<button class="btn" data-act="capasFaltam">${ic('search')} Buscar capas que faltam</button><button class="btn" data-act="filaCapas">${ic('camera')} Fotografar capas</button>` : ''}<button class="btn primary" data-act="go" data-v="obraForm">${ic('plus')} Nova obra</button></div></div>
-      <div class="toolbar"><label class="search"><span class="sr">Buscar</span>${ic('search')}<input id="cat-q" data-in="catQ" value="${esc(P.q || '')}" placeholder="Título, autor, ISBN ou código da etiqueta" autocomplete="off"></label>
-      ${podeEscanear() ? `<button type="button" class="btn" data-act="scanCat">${ic('scan')} Ler ISBN</button>` : ''}
+      <div class="inline wrap cat-topo">${S.obras.some(o => !o.capa) ? `<button class="btn cat-acao" data-act="capasFaltam" aria-label="Buscar capas que faltam" title="Buscar capas que faltam">${ic('search')}<span>Buscar capas que faltam</span></button><button class="btn cat-acao" data-act="filaCapas" aria-label="Fotografar capas" title="Fotografar capas">${ic('camera')}<span>Fotografar capas</span></button>` : ''}<button class="btn primary" data-act="go" data-v="obraForm">${ic('plus')} Nova obra</button></div></div>
+      <div class="toolbar cat-busca"><label class="search"><span class="sr">Buscar</span>${ic('search')}<input id="cat-q" data-in="catQ" value="${esc(P.q || '')}" placeholder="Título, autor, ISBN ou código da etiqueta" autocomplete="off"></label>
+      ${podeEscanear() ? `<button type="button" class="btn cat-scan" data-act="scanCat" aria-label="Ler ISBN">${ic('scan')}<span>Ler ISBN</span></button>` : ''}
       <div class="field" style="flex:0 1 220px"><label class="sr" for="cat-cat">Gênero</label><select id="cat-cat" data-ch="catCat"><option value="">Todos os gêneros</option>${cats.map(c => `<option value="${esc(c)}" ${P.cat === c ? 'selected' : ''}>${esc(generoNome(c))} (${esc(c)})</option>`).join('')}</select></div></div>
       <div id="cat-res">${catalogResults()}</div>`;
   }
@@ -1810,7 +1821,7 @@ const FORM = {
 
 /* Entradas que filtram sem redesenhar a tela inteira */
 const INP = {
-  catQ(el) { P.q = el.value; $('#cat-res').innerHTML = catalogResults(); },
+  catQ(el) { P.q = el.value; UI.catMax = 60; $('#cat-res').innerHTML = catalogResults(); },
   obraQtd() { const pv = $('#cod-preview'); if (pv) pv.innerHTML = codPreview(); },
   usQ(el) { P.q = el.value; $('#us-res').innerHTML = userResults(); },
   empQ(el) { P.q = el.value; P.p = 1; $('#emp-res').innerHTML = empResults(); },
@@ -1821,7 +1832,7 @@ const INP = {
   cpfForm(el) { el.value = typeCPF(el.value); $('#cpf-check').innerHTML = cpfCheckHTML(el.value, P.id); },
 };
 const CHG = {
-  catCat(el) { P.cat = el.value; $('#cat-res').innerHTML = catalogResults(); },
+  catCat(el) { P.cat = el.value; UI.catMax = 60; $('#cat-res').innerHTML = catalogResults(); },
   obraGen(el) { const pv = $('#cod-preview'); if (pv) pv.innerHTML = codPreview(); fieldErr('genero', ''); },
   semData(el) { const i = $('#f-ano'); i.disabled = el.checked; if (el.checked) { i.value = ''; fieldErr('ano', ''); } else i.focus(); },
   semIsbn(el) { const i = $('#f-isbn'); i.disabled = el.checked; i.nextElementSibling.disabled = el.checked; const sc = $('[data-act="scanIsbnForm"]'); if (sc) sc.disabled = el.checked; if (el.checked) { i.value = ''; fieldErr('isbn', ''); } },
@@ -2314,6 +2325,7 @@ Object.assign(ACT, {
   acessoOperador() { UI.operador = true; try { localStorage.setItem('bibAcesso', 'operador'); } catch (e) { } render(); },
   acessoVoltar() { UI.operador = false; UI.loginMsg = ''; try { localStorage.removeItem('bibAcesso'); } catch (e) { } render(); },
   portal() { UI.menu = false; window.open('leitor.html', '_blank', 'noopener'); render(); },
+  catMais() { UI.catMax = (UI.catMax || 60) + 60; $('#cat-res').innerHTML = catalogResults(); },
   temaSet(t) { TEMA.set(t.dataset.t); render(); },
   tema() { const o = ['auto', 'claro', 'escuro']; TEMA.set(o[(o.indexOf(TEMA.get()) + 1) % 3]); render(); },
   opCurimba(t) { const o = S.operadores.find(x => x.email === t.dataset.email); run(async () => { await api('operador.curimba', { email: o.email, curimba: !o.curimba }); render(); }); },
