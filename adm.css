@@ -178,3 +178,60 @@ body.adm h1,body.adm h2,body.adm h3{font-family:var(--f-display);letter-spacing:
 .adm .side-user{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px}
 .adm .side-user>div{grid-column:1/-1}
 .adm .side-user button{margin:0;min-height:34px;font-size:.82rem;padding:6px 10px}
+/* Versão 2.2 — Estantes e endereços */
+.adm .est-mapa{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:18px;align-items:start}
+.adm .est-mod{background:var(--surface-2);border-radius:20px;padding:12px 12px 8px;display:grid;gap:8px;min-width:0}
+.adm .est-mod header{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:0 4px}
+.adm .est-mod header b{font-family:Bitter,Georgia,serif;font-size:1.02rem}
+.adm .est-mod footer{text-align:center;border-top:3px solid var(--line);padding-top:4px;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase}
+.adm .est-grade{display:grid;gap:6px}
+.adm .est-nivel{display:grid;grid-template-columns:18px repeat(var(--vaos,2),minmax(0,1fr));gap:6px;align-items:stretch}
+.adm .est-lv{font:600 .74rem var(--f-mono,monospace);color:var(--muted);align-self:center;text-align:center}
+.adm .est-vao{position:relative;display:grid;grid-template-columns:1fr auto;grid-template-rows:auto 22px 4px;gap:3px 6px;align-items:end;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:6px 8px 7px;cursor:pointer;min-height:64px;color:var(--fg);font:inherit;transition:box-shadow .15s,transform .15s}
+.adm .est-vao:hover{box-shadow:0 0 0 2px var(--brand-soft)}
+.adm .est-vao:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.adm .est-cod{font:600 .78rem var(--f-mono,monospace)}
+.adm .est-n{font-size:.72rem;color:var(--muted);justify-self:end}
+.adm .est-lomb{grid-column:1/-1;display:flex;align-items:flex-end;gap:1px;height:22px;overflow:hidden}
+.adm .est-lomb i{display:block;width:4px;flex:0 0 4px;border-radius:1px 1px 0 0;height:100%}
+.adm .est-lomb i:nth-child(3n){height:82%}.adm .est-lomb i:nth-child(4n+1){height:92%}.adm .est-lomb i:nth-child(5n+2){height:74%}
+.adm .est-bar{grid-column:1/-1;height:4px;border-radius:9px;background:var(--mute-soft);overflow:hidden}
+.adm .est-bar b{display:block;height:100%;background:var(--ok);border-radius:9px}
+.adm .est-vao.cheio .est-bar b{background:var(--bad)}
+.adm .est-vao.vazio{background:transparent;border-style:dashed}
+.adm .est-vao.bloq{opacity:.5;background:repeating-linear-gradient(45deg,transparent 0 6px,var(--mute-soft) 6px 8px)}
+.adm .est-gen{position:absolute;top:-7px;right:6px;font:600 .62rem/1 var(--f-mono,monospace);padding:2px 5px;border-radius:6px;background:var(--surface);color:var(--c);box-shadow:0 0 0 1px var(--c)}
+.adm .est-vao-info .est-gen,.adm .est-li .est-gen{position:static}
+.adm .est-vao.sug{box-shadow:0 0 0 2px var(--gold)}
+.adm .est-vao.hi{box-shadow:0 0 0 3px var(--gold),0 6px 18px rgba(201,143,44,.35);transform:scale(1.04);z-index:1;animation:est-pulso 1.4s ease-in-out infinite}
+@keyframes est-pulso{50%{box-shadow:0 0 0 6px rgba(201,143,44,.25),0 6px 18px rgba(201,143,44,.35)}}
+@media (prefers-reduced-motion:reduce){.adm .est-vao.hi{animation:none}}
+.adm .est-tabs{display:none}
+.adm .est-leg{display:flex;flex-wrap:wrap;gap:6px 14px}
+.adm .est-leg span{display:inline-flex;align-items:center;gap:6px}
+.adm .est-leg i{width:10px;height:10px;border-radius:3px;display:inline-block}
+.adm .est-leg i.sug{background:transparent;box-shadow:0 0 0 2px var(--gold)}
+.adm .est-res{display:grid;gap:6px}
+.adm .est-res-i,.adm .est-li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:8px 10px;border-radius:12px;background:var(--surface-2)}
+.adm .est-res-i .t,.adm .est-li .t{display:grid;flex:1 1 180px;min-width:0}
+.adm .est-li>i{width:6px;align-self:stretch;border-radius:3px;flex:0 0 6px}
+.adm .est-lista{display:grid;gap:6px;max-height:46vh;overflow:auto}
+.adm .est-vao-info{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.adm .est-sugs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.adm .est-cfg summary{cursor:pointer;font-weight:600;color:var(--brand)}
+.adm .est-cfg[open]{display:grid;gap:10px}
+.adm .modal.modal-est{max-width:640px}
+.adm .est-pick .est-mod{max-width:420px;margin:0 auto;width:100%}
+@media (max-width:760px){
+  .adm .est-tabs{display:flex}
+  .adm .est-mapa:not(.est-pick) .est-mod:not(.on){display:none}
+  .adm .est-mapa{grid-template-columns:1fr}
+}
+/* impressão das etiquetas de endereço (A4, 3 por linha) */
+#print-root.est-print .est-etq-folha{display:grid;grid-template-columns:repeat(3,63mm);gap:3mm;padding:8mm 6mm}
+#print-root.est-print .est-etq{display:flex;gap:3mm;align-items:center;border:.3mm solid #999;border-radius:2mm;padding:2.5mm;height:30mm;box-sizing:border-box;break-inside:avoid;color:#000;font-family:'Source Sans 3',Arial,sans-serif}
+#print-root.est-print .est-etq-qr{width:24mm;height:24mm;flex:0 0 24mm}
+#print-root.est-print .est-etq-qr svg{width:100%;height:100%}
+#print-root.est-print .est-etq b{display:block;font:700 15pt 'IBM Plex Mono',monospace;letter-spacing:.02em}
+#print-root.est-print .est-etq span{display:block;font-size:7.5pt;line-height:1.2}
+#print-root.est-print .est-etq em{display:block;font-size:7.5pt;font-style:normal;font-weight:700;margin-top:1mm}

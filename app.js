@@ -446,7 +446,7 @@ function shell(content) {
     ${bn('catalogo', 'Catálogo', ic('book'))}
     <button class="main-act" data-act="go" data-v="emprestar" ${cur === 'emprestar' ? 'aria-current="page"' : ''}><span class="ic">${ic('swap')}</span><span>Emprestar</span></button>
     <button data-act="go" data-v="emprestados" ${cur === 'emprestados' ? 'aria-current="page"' : ''}>${ic('list')}<span>Emprestados</span>${k.atrasados ? `<span class="dot">${k.atrasados}</span>` : ''}</button>
-    <button data-act="menu" ${['usuarios', 'etiquetas', 'alertas', 'auditoria', 'ocorrencias', 'configuracoes', 'operadores', 'atividades', 'acessos', 'pedidos', 'cantigas', 'virtual'].includes(cur) ? 'aria-current="page"' : ''}>${ic('more')}<span>Mais</span>${k.ocPend + solPend().length ? `<span class="dot">${k.ocPend + solPend().length}</span>` : ''}</button>
+    <button data-act="menu" ${['usuarios', 'estantes', 'etiquetas', 'alertas', 'auditoria', 'ocorrencias', 'configuracoes', 'operadores', 'atividades', 'acessos', 'pedidos', 'cantigas', 'virtual'].includes(cur) ? 'aria-current="page"' : ''}>${ic('more')}<span>Mais</span>${k.ocPend + solPend().length ? `<span class="dot">${k.ocPend + solPend().length}</span>` : ''}</button>
   </nav>
   ${UI.menu ? `<div class="overlay" data-act="menuClose" style="place-items:end stretch;padding:0"></div><div class="sheet-menu" role="menu">
     <button data-act="go" data-v="pedidos">${ic('bell')} Pedidos do portal${solPend().length ? ` (${solPend().length} aguardando)` : ''}</button>
@@ -454,6 +454,7 @@ function shell(content) {
     <button data-act="go" data-v="virtual">${ic('tablet')} Biblioteca Virtual</button>
     <button data-act="go" data-v="ocorrencias">${ic('alert')} Ocorrências${k.ocPend ? ` (${k.ocPend} pendentes)` : ''}</button>
     <button data-act="go" data-v="usuarios">${ic('users')} Usuários autorizados</button>
+    <button data-act="go" data-v="estantes">${ic('shelf')} Estantes e endereços</button>
     <button data-act="go" data-v="etiquetas">${ic('tag')} Etiquetas</button>
     <button data-act="go" data-v="alertas">${ic('bell')} Alertas por e-mail</button>
     <button data-act="go" data-v="auditoria">${ic('clip')} Auditoria do acervo${audAtual() ? ' (em andamento)' : ''}</button>
@@ -642,7 +643,7 @@ VIEWS.obra = {
             : e.status === 'Em manutenção' ? `<button class="btn sm" data-act="exStatus" data-id="${e.id}" data-to="Disponível">Disponibilizar</button><button class="btn sm danger" data-act="exStatus" data-id="${e.id}" data-to="Baixado">Dar baixa</button>`
             : (isAdmin() ? `<button class="btn sm" data-act="exStatus" data-id="${e.id}" data-to="Disponível">Reativar</button>` : '');
           return `<tr><td data-label="Código"><span class="hash">${e.codigo}<button class="icon-btn" data-act="copy" data-txt="${e.codigo}" aria-label="Copiar código">${ic('copy')}</button></span>${isAdmin() ? `<button class="icon-btn" data-act="exFix" data-id="${e.id}" aria-label="Corrigir sigla do código" title="Corrigir sigla">${ic('edit')}</button>` : ''}</td>
-            <td data-label="Localização">${esc(e.local)}${e.status !== 'Baixado' ? `<button class="icon-btn" data-act="exLocal" data-id="${e.id}" aria-label="Mudar a prateleira de ${e.codigo}" title="Mudar a prateleira">${ic('edit')}</button>` : ''}</td>
+            <td data-label="Localização">${esc(e.local)}${e.enderecoId && window.EST && EST.ender(e.enderecoId) ? `<button class="icon-btn" data-act="go" data-v="estantes" data-hi="${e.enderecoId}" aria-label="Ver ${esc(e.local)} na estante" title="Ver na estante">${ic('pin')}</button>` : ''}${e.status !== 'Baixado' ? `<button class="icon-btn" data-act="exLocal" data-id="${e.id}" aria-label="Mudar a prateleira de ${e.codigo}" title="Mudar a prateleira">${ic('edit')}</button>` : ''}</td>
             <td data-label="Situação">${pill(e.status, EX_CLS[e.status])}${l ? `<div class="s">com ${esc(user(l.userId).nome)} até ${fmtD(l.dataPrev)}</div>` : e.obs ? `<div class="s">${esc(e.obs)}</div>` : ''}</td>
             <td data-label="Etiqueta">${e.etiqueta ? 'Impressa' : '<span class="chip">Pendente</span>'}</td>
             <td class="actions">${acts}</td></tr>`;
