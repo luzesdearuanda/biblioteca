@@ -23,7 +23,8 @@
   const descEnd = en => { const es = (S.estantes || []).find(x => x.id === en.estanteId); return `${es ? es.nome : en.estanteId} · prateleira ${en.nivel} · vão ${VAO[en.vao] || en.vao}`; };
   const vaosDe = es => es.vaos === 1 ? ['U'] : es.vaos === 3 ? ['E', 'C', 'D'] : ['E', 'D'];
   VAO.C = 'central'; VAO.U = 'único';
-  window.EST = { ender, exNo, semEnd, descEnd, corGen };
+  window.EST = { ender, exNo, semEnd, descEnd, corGen, estantes, enderecos, enderDe, cap, vaosDe, VAO, ativos,
+    abrirPicker: (ids, op) => abrirPicker(ids, op), carregaQR: () => carregaQR(), moduloHtml: (es, o) => moduloHtml(es, o) };
 
   // sugestão: vão com o gênero preferencial da obra e espaço; depois vão onde já há livros do gênero; depois qualquer vão com espaço
   function sugestoes(genero, qtd = 1, fora = new Set()) {
@@ -65,7 +66,7 @@
       const res = busca(UI.est.q), hi = UI.est.hi || new Set(res.filter(e => e.enderecoId).map(e => e.enderecoId));
       const generosUsados = [...new Set(ens.map(en => en.genero).filter(Boolean))];
       return `<div class="page-head"><div><h1>Estantes e endereços</h1><p class="sub">${plural(ess.length, 'módulo', 'módulos')} · ${plural(ens.length, 'endereço', 'endereços')} · endereço = módulo, prateleira (1 é a do chão) e vão.</p></div>
-        <div class="inline wrap"><button class="btn" data-act="estEtiq">${ic('qr')} Etiquetas de endereço</button>${isAdmin() ? `<button class="btn" data-act="estNovo">${ic('plus')} Novo módulo</button>` : ''}</div></div>
+        <div class="inline wrap">${window.WMS ? `<button class="btn primary" data-act="wmsLote">${ic('scan')} Alocar com a câmera</button><button class="btn" data-act="wms3d" aria-pressed="${!!UI.est.v3d}">${ic('cube')} ${UI.est.v3d ? 'Vista frontal' : 'Vista 3D'}</button>` : ''}<button class="btn" data-act="estEtiq">${ic('qr')} Etiquetas de endereço</button>${isAdmin() ? `<button class="btn" data-act="estNovo">${ic('plus')} Novo módulo</button>` : ''}</div></div>
         <div class="kpis">
           <div class="kpi"><span class="k-label">Ocupação</span><span class="k-val">${tot ? Math.round(alocados * 100 / tot) : 0}%</span><span class="k-note">${alocados} de ${tot} lugares</span></div>
           <button class="kpi ${sem.length ? 'warn' : ''}" data-act="estSemIr"><span class="k-label">Sem endereço</span><span class="k-val">${sem.length}</span><span class="k-note">${sem.length ? 'Toque para alocar' : 'Tudo alocado'}</span></button>
@@ -75,13 +76,14 @@
         <section class="panel"><div class="toolbar"><label class="search"><span class="sr">Onde está?</span>${ic('search')}<input id="est-q" data-in="estQ" value="${esc(UI.est.q)}" placeholder="Onde está? Título, autor ou número da etiqueta" autocomplete="off"></label>${UI.est.q || UI.est.hi ? '<button class="btn sm" data-act="estLimpar">Limpar</button>' : ''}</div>
           <div id="est-res">${resHtml(res)}</div>
           <div class="seg est-tabs" role="group" aria-label="Módulo">${ess.map(es => `<button data-act="estMod" data-id="${es.id}" aria-pressed="${es.id === UI.est.mod}">${esc(es.nome)}</button>`).join('')}</div>
-          <div class="est-mapa">${ess.map(es => moduloHtml(es, { hi, on: es.id === UI.est.mod })).join('') || '<p class="muted">Nenhum módulo cadastrado.</p>'}</div>
+          ${UI.est.v3d && window.WMS ? WMS.mapa3d(hi) : `<div class="est-mapa">${ess.map(es => moduloHtml(es, { hi, on: es.id === UI.est.mod })).join('') || '<p class="muted">Nenhum módulo cadastrado.</p>'}</div>`}
           ${generosUsados.length ? `<div class="est-leg small muted">${generosUsados.sort().map(g => `<span><i style="background:${corGen(g)}"></i>${esc(generoNome(g))}</span>`).join('')}<span><i class="sug"></i>Sugerido</span></div>` : ''}
         </section>
         <section class="panel" id="est-sem"><div class="panel-head"><h2>Sem endereço (${sem.length})</h2>${sem.length ? `<div class="inline wrap"><select data-ch="estSemGen" aria-label="Filtrar por gênero"><option value="">Todos os gêneros</option>${[...new Set(sem.map(e => (obra(e.obraId) || {}).genero))].sort().map(g => `<option value="${g}" ${UI.est.gen === g ? 'selected' : ''}>${esc(generoNome(g))}</option>`).join('')}</select><button class="btn sm primary" data-act="estAlocarSel" ${UI.est.sel.size ? '' : 'disabled'}>${ic('pin')} Alocar ${UI.est.sel.size ? UI.est.sel.size + ' ' : ''}marcados</button></div>` : ''}</div>
-          ${sem.length ? semHtml(sem) : '<p class="muted">Todos os exemplares estão com endereço.</p>'}</section>`;
+          ${sem.length ? semHtml(sem) : '<p class="muted">Todos os exemplares estão com endereço.</p>'}</section>
+        ${window.WMS ? WMS.indicadores() : ''}`;
     },
-    after() { if (UI.est && UI.est.hi && UI.est.hi.size) { const b = document.querySelector('.est-vao.hi'); if (b) b.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }
+    after() { if (UI.est && UI.est.v3d && window.WMS) WMS.after3d(); if (UI.est && UI.est.hi && UI.est.hi.size) { const b = document.querySelector('.est-vao.hi'); if (b) b.scrollIntoView({ block: 'center', behavior: 'smooth' }); } }
   };
   function resHtml(res) {
     if (!UI.est || !UI.est.q || UI.est.q.length < 2) return '';
@@ -100,15 +102,16 @@
     const pk = UI.estPick, xs = pk.ids.map(exem), gen = (obra(xs[0].obraId) || {}).genero, ess = estantes();
     const sug = sugestoes(gen, xs.length, new Set(xs.map(e => e.enderecoId).filter(Boolean))); if (!pk.mod) pk.mod = sug.length ? sug[0].estanteId : (ess[0] || {}).id;
     const es = ess.find(e => e.id === pk.mod) || ess[0], destino = pk.dest ? ender(pk.dest) : null, atual = xs.length === 1 && xs[0].enderecoId ? ender(xs[0].enderecoId) : null;
-    return `<h2>${atual ? 'Mudar de endereço' : 'Escolher o endereço'}</h2>
+    return `<h2>${pk.titulo || (atual ? 'Mudar de endereço' : 'Escolher o endereço')}</h2>
       <p>${xs.length === 1 ? `<b>${esc((obra(xs[0].obraId) || {}).titulo)}</b><br><span class="small muted"><span class="mono">${xs[0].codigo}</span>${atual ? ` · hoje em <b>${atual.codigo}</b>` : ' · sem endereço'}</span>` : `<b>${plural(xs.length, 'exemplar', 'exemplares')}</b> marcados`}</p>
       ${sug.length ? `<div class="est-sugs"><span class="small muted">Sugestão:</span>${sug.map(en => `<button class="btn sm ${pk.dest === en.id ? 'primary' : ''}" data-act="estPickDest" data-id="${en.id}">${en.codigo} <span class="small">${exNo(en.id).length}/${cap(en)}</span></button>`).join('')}</div>` : '<p class="small muted">Nenhum vão com espaço livre.</p>'}
       <div class="seg" role="group" aria-label="Módulo">${ess.map(e => `<button data-act="estPickMod" data-id="${e.id}" aria-pressed="${e.id === es.id}">${esc(e.nome)}</button>`).join('')}</div>
       <div class="est-mapa est-pick">${es ? moduloHtml(es, { on: true, act: 'estPickDest', hi: new Set(pk.dest ? [pk.dest] : []), sug: new Set(sug.map(s => s.id)) }) : ''}</div>
       <p class="small ${destino ? '' : 'muted'}" id="est-dest">${destino ? `Destino: <b>${destino.codigo}</b> — ${esc(descEnd(destino))} · ${exNo(destino.id).length}/${cap(destino)} livros${exNo(destino.id).length + xs.length > cap(destino) ? ' <span style="color:var(--warn)">· vai passar da capacidade</span>' : ''}` : 'Toque em um vão para escolher.'}</p>
-      <div class="modal-actions">${atual ? '<button class="btn" data-act="estTirar">Tirar do endereço</button>' : ''}<button class="btn" data-act="close">Cancelar</button><button class="btn primary" data-act="estPickOk" ${destino ? '' : 'disabled'}>Salvar</button></div>`;
+      ${pk.extra ? pk.extra(destino) : ''}
+      <div class="modal-actions">${atual && !pk.onOk ? '<button class="btn" data-act="estTirar">Tirar do endereço</button>' : ''}<button class="btn" data-act="close">Cancelar</button><button class="btn primary" data-act="estPickOk" ${destino ? '' : 'disabled'}>${pk.okTxt || 'Salvar'}</button></div>`;
   }
-  function abrirPicker(ids) { UI.estPick = { ids, mod: '', dest: '' }; openModal(pickerHtml()); const m = $('#modal-root .modal'); if (m) m.classList.add('modal-est'); }
+  function abrirPicker(ids, op = {}) { UI.estPick = Object.assign({ ids, mod: '', dest: '' }, op); openModal(pickerHtml()); const m = $('#modal-root .modal'); if (m) m.classList.add('modal-est'); }
   function repintarPicker() { const m = $('#modal-root .modal'); if (m) m.innerHTML = pickerHtml(); }
   function salvarEnd(ids, enderecoId) {
     run(async () => {
@@ -129,7 +132,7 @@
         <div class="field"><label for="m-egen">Gênero preferencial</label><select id="m-egen"><option value="">Nenhum</option>${[...S.generos].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR')).map(g => `<option value="${g.sigla}" ${en.genero === g.sigla ? 'selected' : ''}>${esc(g.nome)} (${g.sigla})</option>`).join('')}</select></div>
         <label class="check"><input type="checkbox" id="m-ebloq" ${en.bloqueado ? 'checked' : ''}> Bloqueado (não recebe livros)</label></div>
         <button class="btn sm primary" data-act="estVaoSalvar" data-id="${en.id}">Salvar configuração</button></details>` : ''}
-      <div class="modal-actions"><button class="btn" data-act="estEtiqUm" data-id="${en.id}">${ic('qr')} Etiqueta</button><button class="btn" data-act="estAlocarAqui" data-id="${en.id}">${ic('pin')} Alocar aqui</button><button class="btn primary" data-act="close">Fechar</button></div>`;
+      <div class="modal-actions"><button class="btn" data-act="estEtiqUm" data-id="${en.id}">${ic('qr')} Etiqueta</button>${window.WMS ? `<button class="btn" data-act="wmsLote" data-id="${en.id}">${ic('scan')} Ler livros para este vão</button>` : ''}<button class="btn" data-act="estAlocarAqui" data-id="${en.id}">${ic('pin')} Alocar aqui</button><button class="btn primary" data-act="close">Fechar</button></div>`;
   }
 
   // etiquetas de endereço com QR (biblioteca qrcode-generator, carregada só quando precisa)
@@ -160,7 +163,7 @@
     estAlocarAqui(t) { const sem = semEnd(); if (!sem.length) { toast('Não há exemplares sem endereço.'); return; } UI.est.gen = ender(t.dataset.id).genero || UI.est.gen; closeModal(); render(); ACT.estSemIr(); toast('Marque os exemplares e toque em "Alocar marcados".'); },
     estPickMod(t) { UI.estPick.mod = t.dataset.id; repintarPicker(); },
     estPickDest(t) { const en = ender(t.dataset.id); if (en.bloqueado) { toast('Este vão está bloqueado.', 'bad'); return; } UI.estPick.dest = en.id; UI.estPick.mod = en.estanteId; repintarPicker(); },
-    estPickOk() { salvarEnd(UI.estPick.ids, UI.estPick.dest); },
+    estPickOk() { const pk = UI.estPick; if (pk.onOk) pk.onOk(pk.dest); else salvarEnd(pk.ids, pk.dest); },
     estTirar() { salvarEnd(UI.estPick.ids, ''); },
     estVaoSalvar(t) { const capv = parseInt($('#m-ecap').value); if (!(capv >= 1 && capv <= 200)) { toast('Capacidade entre 1 e 200.', 'bad'); return; } run(async () => { await api('endereco.salvar', { id: t.dataset.id, capacidade: capv, genero: $('#m-egen').value, bloqueado: $('#m-ebloq').checked }, { msg: 'Salvando…' }); openModal(vaoModal(t.dataset.id)); $('#modal-root .modal').classList.add('modal-est'); render(); toast('Vão atualizado'); }); },
     estEtiq() {

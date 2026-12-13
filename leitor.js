@@ -317,7 +317,11 @@ const isbnLimpo = s => String(s || '').replace(/[^0-9Xx]/g, '');
 const capaObra = (o, grande) => { const u = capaUrl(o).replace(/-M\.jpg/, grande ? '-L.jpg' : '-M.jpg'); return u ? `<img src="${esc(u)}" alt="${grande ? 'Capa de ' + esc(o.titulo) : ''}" loading="lazy" data-t="${esc(o.titulo)}" data-a="${esc(o.autor)}" data-g="${esc(o.genero)}" onerror="capaFalha(this)">` : capaTxt(o.titulo, o.autor, o.genero); };
 const pendentes = () => new Set(D.solicitacoes.filter(s => s.status === 'pendente').map(s => s.obraId));
 const dispTxt = o => o.disp ? `Disponíveis: ${o.disp} de ${o.total}` : o.total === 1 ? 'Emprestado no momento' : 'Todos emprestados no momento';
-const pedirBt = (o, pend, grande) => !modOk('pedidos') ? '' : pend.has(o.id) ? '<span class="lx-pill aviso">Pedido feito</span>' : o.disp && !D.bloqueios.length ? `<button class="lx-btn${grande ? ' grande' : ' mini'}" data-act="pedir" data-id="${o.id}" aria-label="Pedir retirada de ${esc(o.titulo)}">${grande ? IC.book : ''}<span>Pedir retirada</span></button>` : '';
+// versão 2.6: lista de espera quando todos os exemplares estão emprestados
+const minhaEspera = o => (D.esperas || []).find(w => w.obraId === o.id);
+const pedirBt = (o, pend, grande) => !modOk('pedidos') ? '' : pend.has(o.id) ? '<span class="lx-pill aviso">Pedido feito</span>' : o.disp && !D.bloqueios.length ? `<button class="lx-btn${grande ? ' grande' : ' mini'}" data-act="pedir" data-id="${o.id}" aria-label="Pedir retirada de ${esc(o.titulo)}">${grande ? IC.book : ''}<span>Pedir retirada</span></button>`
+  : !o.disp && minhaEspera(o) ? `<span class="lx-pill aviso">${minhaEspera(o).status === 'separado' ? 'Separado para você' : `Na lista de espera (${minhaEspera(o).posicao}º)`}</span>`
+  : !o.disp && grande && !D.leitor.aguardando ? `<button class="lx-btn grande" data-act="esperar" data-id="${o.id}">${IC.book}<span>Entrar na lista de espera</span></button>` : '';
 const obrasFiltradas = () => { const q = norm(F.q); return ordenar(D.obras.filter(o => naGen(o, F.g) && (F.disp !== 'sim' || o.disp) && (!q || norm(`${o.titulo} ${o.autor} ${o.editora}`).includes(q))), F.ord, o => o.desde); };
 function chipsGen(lista, sel, act, tudo) {
   const n = {}; lista.forEach(x => { const g = x.genero || '_'; n[g] = (n[g] || 0) + 1; });
@@ -580,6 +584,8 @@ function perfil() {
     <div class="lx-perfil-grade">
     <section class="lx-painel"><header><h2>Comigo agora</h2><span class="lx-cont">${at.length}</span></header>${at.length ? at.map(emp).join('') : '<p class="lx-nada">Você não está com nenhum livro.</p>'}
       <p class="lx-nota">Até ${D.config.maxExemplares} livros ao mesmo tempo, por ${D.config.prazo} dias.${D.config.renovacoes ? ' Para renovar, fale com a biblioteca.' : ''}</p></section>
+    ${(D.esperas || []).length ? `<section class="lx-painel"><header><h2>Lista de espera</h2><span class="lx-cont">${D.esperas.length}</span></header>${D.esperas.map(w => `<div class="lx-linha">${mini(w)}<div class="lx-linha-tx"><b>${esc(w.titulo)}</b><span>${w.status === 'separado' ? 'Voltou! Está separado para você: veja em Meus pedidos.' : `Você é o ${w.posicao}º da fila. Quando um exemplar voltar, ele fica separado para você e avisamos por e-mail.`}</span></div>
+      <div class="lx-linha-st"><span class="lx-pill ${w.status === 'separado' ? 'bom' : 'aviso'}">${w.status === 'separado' ? 'Separado' : `${w.posicao}º na fila`}</span><button class="lx-link" data-act="esperaSair" data-id="${w.id}">Sair da lista</button></div></div>`).join('')}</section>` : ''}
     <section class="lx-painel"><header><h2>Meus pedidos</h2><span class="lx-cont">${D.solicitacoes.filter(s => s.status === 'pendente').length}</span></header>${D.solicitacoes.length ? D.solicitacoes.map(ped).join('') : `<p class="lx-nada">Nenhum pedido ainda. <button class="lx-link" data-act="pg" data-pg="catalogo">Ver o catálogo</button></p>`}</section>
     ${hist.length ? `<section class="lx-painel"><header><h2>Já li</h2><span class="lx-cont">${hist.length}</span></header>${hist.slice(0, 15).map(emp).join('')}</section>` : ''}
     <section class="lx-painel"><header><h2>Aparência e leitura</h2></header>
@@ -744,6 +750,11 @@ const ACT = {
   pedir: t => { const o = D.obras.find(x => x.id === t.dataset.id); modal(`<h2>Pedir retirada</h2><p><b>${esc(o.titulo)}</b><br><span class="muted">${esc(o.autor)}</span></p>
       <p class="small">O livro fica separado para você por ${D.config.diasSolicitacao} ${D.config.diasSolicitacao === 1 ? 'dia' : 'dias'}. A biblioteca confirma o pedido e você recebe o protocolo para assinar (pode ser pelo gov.br). Prazo de devolução: ${D.config.prazo} dias após a retirada.</p>
       <div class="modal-actions"><button class="btn" data-act="fechar">Voltar</button><button class="btn primary" data-act="pedirOk" data-id="${o.id}">Confirmar pedido</button></div>`); },
+  esperar: t => { const o = D.obras.find(x => x.id === t.dataset.id); modal(`<h2>Lista de espera</h2><p><b>${esc(o.titulo)}</b><br><span class="muted">${esc(o.autor)}</span></p>
+      <p class="small">Todos os exemplares estão emprestados. Entrando na lista, quando um voltar ele fica separado para você por ${D.config.diasSolicitacao} ${D.config.diasSolicitacao === 1 ? 'dia' : 'dias'} (por ordem de chegada) e você recebe um e-mail.</p>
+      <div class="modal-actions"><button class="btn" data-act="fechar">Voltar</button><button class="btn primary" data-act="esperarOk" data-id="${o.id}">Entrar na lista</button></div>`); },
+  esperarOk: t => run(async () => { const r = await api('leitor.esperar', { token: token(), obraId: t.dataset.id }, 'Entrando na lista…'); modal(''); toast(`Pronto! Você é o ${r.posicao}º da fila.`); await carregar(); }),
+  esperaSair: t => run(async () => { await api('leitor.esperaSair', { token: token(), id: t.dataset.id }, 'Saindo da lista…'); toast('Você saiu da lista de espera'); await carregar(); }),
   pedirOk: t => run(async () => { const r = await api('leitor.solicitar', { token: token(), obraId: t.dataset.id }, 'Enviando pedido…'); modal(''); const ob = D.obras.find(x => x.id === t.dataset.id); reg('pedido', 'livro físico', t.dataset.id, ob ? ob.titulo : ''); toast(`Pedido feito! O livro fica separado até ${fmtD(r.expiraEm)}.`); await carregar(); }),
   cancelar: t => run(async () => { await api('leitor.cancelar', { token: token(), id: t.dataset.id }, 'Cancelando…'); toast('Pedido cancelado'); await carregar(); }),
   cSec: t => { FC.sec = t.dataset.id; FC.id = ''; render(); },

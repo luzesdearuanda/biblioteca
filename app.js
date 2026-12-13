@@ -162,6 +162,16 @@ const I = {
   clip: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2.5h6v3H9z"/><path d="M9 13l2 2 4-4.5"/>',
   refresh: '<path d="M20 11a8 8 0 0 0-14-5L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14 5l2-2"/><path d="M20 21v-5h-5"/>',
 };
+// versão 2.6: ícones novos (estantes, auditoria, empréstimo)
+Object.assign(I, {
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  pin: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  qr: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v.01M14 20h.01M17 20h4v-3"/>',
+  wa: '<path d="M4 20l1.3-3.9A8 8 0 1 1 8 19z"/><path d="M9 9.5c0 3 2.5 5.5 5.5 5.5l1-1.5-2-1-1 .8a4 4 0 0 1-1.8-1.8l.8-1-1-2z"/>',
+  cube: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
+  down: '<path d="M6 9l6 6 6-6"/>',
+  hourglass: '<path d="M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9"/>',
+});
 const ic = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${I[n] || ''}</svg>`;
 
 /* ============ Estado e comunicação com a API ============ */
@@ -218,7 +228,7 @@ async function api(action, payload = {}, opt = {}) {
     throw e;
   } finally { if (!opt.silent) busy(false); }
 }
-const TBL = { Obras: ['obras', 'id'], Exemplares: ['exemplares', 'id'], Usuarios: ['usuarios', 'id'], Emprestimos: ['emprestimos', 'id'], Protocolos: ['protocolos', 'id'], Ocorrencias: ['ocorrencias', 'id'], Generos: ['generos', 'sigla'], Operadores: ['operadores', 'email'], Auditorias: ['auditorias', 'id'], Solicitacoes: ['solicitacoes', 'id'], Acessos: ['acessos', 'userId'], Cantigas: ['cantigas', 'id'], CantSecoes: ['cantSecoes', 'id'], CantToques: ['cantToques', 'id'], Digitais: ['digitais', 'id'] };
+const TBL = { Obras: ['obras', 'id'], Exemplares: ['exemplares', 'id'], Usuarios: ['usuarios', 'id'], Emprestimos: ['emprestimos', 'id'], Protocolos: ['protocolos', 'id'], Ocorrencias: ['ocorrencias', 'id'], Generos: ['generos', 'sigla'], Operadores: ['operadores', 'email'], Auditorias: ['auditorias', 'id'], Solicitacoes: ['solicitacoes', 'id'], Acessos: ['acessos', 'userId'], Cantigas: ['cantigas', 'id'], CantSecoes: ['cantSecoes', 'id'], CantToques: ['cantToques', 'id'], Digitais: ['digitais', 'id'] , Espera: ['esperas', 'id']};
 function applyChanges(ch) {
   if (!S) return;
   Object.keys(TBL).forEach(name => {
@@ -289,8 +299,10 @@ const activeOf = uid => activeLoans().filter(l => l.userId === uid);
 const loanOfEx = h => activeLoans().find(l => l.exId === h);
 const firstName = () => (S.session.nome || S.session.email).split(' ')[0];
 const protocolo = id => S.protocolos.find(p => p.id === id);
-const protsOf = l => S.protocolos.filter(p => p.loanId === l.id && p.status !== 'cancelado').sort((a, b) => a.geradoEm.localeCompare(b.geradoEm));
-const protRet = l => S.protocolos.find(p => p.loanId === l.id && p.tipo === 'retirada' && p.status !== 'cancelado');
+// versão 2.6: um protocolo de retirada pode ter vários livros (loanIds)
+const protLoans = pr => (Array.isArray(pr.loanIds) && pr.loanIds.length ? pr.loanIds : [pr.loanId]);
+const protsOf = l => S.protocolos.filter(p => protLoans(p).includes(l.id) && p.status !== 'cancelado').sort((a, b) => a.geradoEm.localeCompare(b.geradoEm));
+const protRet = l => S.protocolos.find(p => protLoans(p).includes(l.id) && p.tipo === 'retirada' && p.status !== 'cancelado');
 const protRenov = l => S.protocolos.find(p => p.loanId === l.id && p.tipo === 'renovacao' && p.status === 'pendente');
 const ocsPendUser = uid => S.ocorrencias.filter(o => o.userId === uid && o.status === 'pendente');
 const diasDesde = ts => ts ? diffDays(ts.slice(0, 10), TODAY()) : 0;
@@ -368,8 +380,10 @@ function renewBlocks(l) {
   const r = []; const u = user(l.userId);
   if (l.dataDev) r.push('Empréstimo já encerrado');
   if (l.pendente) r.push('O empréstimo ainda aguarda o protocolo de retirada');
-  if (l.renovacoes >= S.config.renovacoes) r.push(`Limite de ${plural(S.config.renovacoes, 'renovação', 'renovações')} atingido`);
-  if (!l.dataDev && loanSt(l).code === 'atrasado') r.push('Empréstimo em atraso não pode ser renovado. Registre a devolução');
+  // versão 2.6: com atraso, a renovação segue a configuração (não permitir, só admin ou qualquer operador) e pode passar do limite
+  const atraso = !l.dataDev && loanSt(l).code === 'atrasado', quem = S.config.renovaAtraso || 'admin';
+  if (atraso) { if (quem === 'nao') r.push('Empréstimo em atraso não pode ser renovado (veja em Configurações). Registre a devolução'); else if (quem === 'admin' && !isAdmin()) r.push('Empréstimo em atraso: só o administrador pode renovar'); }
+  else if (l.renovacoes >= S.config.renovacoes) r.push(`Limite de ${plural(S.config.renovacoes, 'renovação', 'renovações')} atingido`);
   if (u.status !== 'Ativo') r.push(`Usuário ${u.status.toLowerCase()}`);
   if (u.bloqueioAssoc) r.push(u.bloqueioAssoc.replace(/\.$/, ''));
   if (ocsPendUser(u.id).length) r.push('O usuário tem ocorrência pendente');
@@ -400,7 +414,7 @@ const NAV = [
   { id: 'atividades', label: 'Registro de atividades', ic: 'clock', admin: true },
   { id: 'acessos', label: 'Acessos do Portal', ic: 'chart', admin: true, badge: () => (ACS.resumo && ACS.resumo.problemas) || 0 },
 ];
-const PARENT = { obra: 'catalogo', obraForm: 'catalogo', obraSalva: 'catalogo', usuario: 'usuarios', usuarioForm: 'usuarios', emprestimoOk: 'emprestar', protocolo: 'emprestados', auditoriaRel: 'auditoria' };
+const PARENT = { receber: 'emprestados', obra: 'catalogo', obraForm: 'catalogo', obraSalva: 'catalogo', usuario: 'usuarios', usuarioForm: 'usuarios', emprestimoOk: 'emprestar', protocolo: 'emprestados', auditoriaRel: 'auditoria' };
 let VIEW = 'inicio', P = {};
 // versão 1.13: estado da tela Acessos do Portal
 const ACS = { per: '30', de: '', ate: '', aba: 'livrosDig', dados: null, resumo: null, resumoEm: 0, resumoPedido: 0, leitor: {} };
@@ -409,9 +423,10 @@ function go(v, params = {}) {
   VIEW = v; P = params; UI.menu = false;
   if (v === 'emprestar' && !params.keep) {
     const T = TODAY();
-    UI.draft = { cpf: '', userId: null, userChecked: false, cod: '', exId: null, exChecked: false, dataEmp: T, dataPrev: addDays(T, S.config.prazo), err: '', estado: '' };
+    UI.draft = { cpf: '', userId: null, userChecked: false, cod: '', itens: [], exMsg: '', dataEmp: T, dataPrev: addDays(T, S.config.prazo), err: '' };
     if (params.cpf) { UI.draft.cpf = fmtCPF(params.cpf); findLoanUser(); }
-    if (params.cod) { UI.draft.cod = params.cod; findLoanEx(); }
+    if (params.userId && user(params.userId)) { UI.draft.userId = params.userId; UI.draft.userChecked = true; UI.draft.cpf = user(params.userId).nome; }
+    if (params.cod) { const r = loanAdd(params.cod); if (!r.ok) UI.draft.exMsg = r.msg; }
   }
   if (v === 'etiquetas' && (!UI.lbl || params.sel)) {
     UI.lbl = { sel: new Set(params.sel ? String(params.sel).split(',') : []), filtro: params.sel ? 'todas' : 'pendentes', obraId: '', preset: 'a4-3x10', cols: 3, rows: 10, start: 1, mt: 13, ml: 7, gx: 2.5, gy: 0 };
@@ -488,6 +503,7 @@ function loanRows(list, opt = {}) {
     const act = opt.actions ? `<td class="actions">
         ${l.pendente ? `<button class="btn sm primary" data-act="go" data-v="protocolo" data-id="${pr ? pr.id : ''}">${ic('copy')} Anexar protocolo</button>`
         : !l.dataDev ? `<button class="btn sm primary" data-act="devolver" data-id="${l.id}">${ic('ret')} Devolver</button>${rv ? `<button class="btn sm" data-act="go" data-v="protocolo" data-id="${rv.id}">Protocolo de renovação</button>` : `<button class="btn sm" data-act="renovar" data-id="${l.id}">Renovar</button>`}` : ''}
+        ${!l.dataDev && !l.pendente && ['atrasado', 'breve'].includes(st.code) ? waBtn(u, waMsg(st.code === 'atrasado' ? 'atraso' : 'lembrete', u, o.titulo, l.dataPrev, st.dias), st.code === 'atrasado' ? 'Cobrar' : 'Lembrar') : ''}
         <button class="btn sm ghost" data-act="detalhe" data-id="${l.id}">Detalhes</button></td>` : '';
     return `<tr>
       <td class="lead" data-label="Usuário"><div class="t">${esc(u.nome)}</div>${opt.compact ? '' : `<div class="s mono">${showCPF(u.cpf)}</div>`}</td>
@@ -538,42 +554,90 @@ function vSetup() {
 
 const VIEWS = {};
 
+/* ---- Início (versão 2.6): busca, tarefas do dia, acervo e movimento ---- */
+function inicioTarefas() {
+  const T = [], item = (sev, ico, tit, sub, btn) => T.push({ sev, html: `<li class="td-i ${sev}"><span class="td-ic">${ic(ico)}</span><span class="td-t"><b>${tit}</b><span class="small muted">${sub}</span></span><span class="td-a">${btn}</span></li>` });
+  const act = activeLoans().map(l => ({ l, st: loanSt(l) }));
+  act.filter(x => x.st.code === 'atrasado').sort((a, b) => b.st.dias - a.st.dias).forEach(({ l, st }) => { const u = user(l.userId), o = obra(exem(l.exId).obraId); item('bad', 'clock', `${esc(u.nome)} · atrasado`, `${esc(o.titulo)} · ${st.note}`, `${waBtn(u, waMsg('atraso', u, o.titulo, l.dataPrev, st.dias), 'Cobrar')}<button class="btn sm" data-act="detalhe" data-id="${l.id}">Abrir</button>`); });
+  const prVistos = new Set();
+  act.filter(x => x.st.code === 'pendente').forEach(({ l, st }) => { const u = user(l.userId), pr = protRet(l); if (pr) { if (prVistos.has(pr.id)) return; prVistos.add(pr.id); } const n = pr ? protLoans(pr).length : 1; item(st.antigo ? 'bad' : 'warn', 'copy', `Protocolo de ${esc(u.nome)}`, `${n > 1 ? plural(n, 'livro', 'livros') : esc(obra(exem(l.exId).obraId).titulo)} · ${st.note}`, `<button class="btn sm primary" data-act="go" data-v="protocolo" data-id="${pr ? pr.id : ''}">Anexar</button>`); });
+  S.protocolos.filter(p => p.tipo === 'renovacao' && p.status === 'pendente').forEach(p => item(diasDesde(p.geradoEm) >= 1 ? 'bad' : 'warn', 'copy', 'Protocolo de renovação', 'aguardando assinatura', `<button class="btn sm primary" data-act="go" data-v="protocolo" data-id="${p.id}">Anexar</button>`));
+  const sp = solPend(); if (sp.length) { const v = sp.map(x => x.expiraEm).sort()[0].slice(0, 10); item('warn', 'bell', plural(sp.length, 'pedido do portal', 'pedidos do portal'), `o mais antigo vence ${v === TODAY() ? 'hoje' : v === addDays(TODAY(), 1) ? 'amanhã' : 'em ' + fmtD(v)}`, `<button class="btn sm primary" data-act="go" data-v="pedidos">Ver pedidos</button>`); }
+  const oc = S.ocorrencias.filter(o => o.status === 'pendente').length; if (oc) item('bad', 'alert', plural(oc, 'ocorrência pendente', 'ocorrências pendentes'), 'avarias e extravios a regularizar', `<button class="btn sm" data-act="go" data-v="ocorrencias">Ver</button>`);
+  const cp = cadPend(); if (cp.length) item('warn', 'user', plural(cp.length, 'cadastro de menor aguarda', 'cadastros de menores aguardam') + ' aprovação', cp.slice(0, 3).map(u => esc(u.nome)).join(', ') + (cp.length > 3 ? '…' : ''), `<button class="btn sm primary" data-act="cadPendVer">Ver</button>`);
+  const au = audAtual(); if (au) { const s = audStats(au); item('info', 'check', 'Auditoria do acervo em andamento', `${s.ok + s.falta} conferidos · ${s.pend} pendentes`, `<button class="btn sm" data-act="go" data-v="auditoria">Continuar</button>`); }
+  act.filter(x => x.st.code === 'breve').sort((a, b) => a.st.dias - b.st.dias).forEach(({ l, st }) => { const u = user(l.userId), o = obra(exem(l.exId).obraId); item('info', 'clock', `${esc(u.nome)} · ${st.note}`, esc(o.titulo), `${waBtn(u, waMsg('lembrete', u, o.titulo, l.dataPrev, st.dias), 'Lembrar')}<button class="btn sm ghost" data-act="detalhe" data-id="${l.id}">Abrir</button>`); });
+  const ord = { bad: 0, warn: 1, info: 2 }, l = T.sort((a, b) => ord[a.sev] - ord[b.sev]), MAX = UI.inTodas ? 999 : 7;
+  return `<section class="panel in-hoje"><div class="panel-head"><h2>Para fazer hoje</h2>${l.length ? `<span class="chip">${l.length}</span>` : ''}</div>
+    ${l.length ? `<ul class="td-lista">${l.slice(0, MAX).map(x => x.html).join('')}</ul>${l.length > MAX ? `<button class="btn sm ghost" data-act="inTodas">Ver mais ${l.length - MAX}</button>` : UI.inTodas && l.length > 7 ? `<button class="btn sm ghost" data-act="inTodas">Ver menos</button>` : ''}` : `<div class="empty">${ic('check')} Tudo em dia. Nenhuma pendência agora.</div>`}</section>`;
+}
+function inicioAcervo() {
+  const ex = S.exemplares.filter(e => e.status !== 'Baixado'), linhas = [];
+  const lin = (tit, val, sub, btn, cls = '') => linhas.push(`<li class="ac-i ${cls}"><span class="ac-v">${val}</span><span class="td-t"><b>${tit}</b><span class="small muted">${sub}</span></span>${btn ? `<span class="td-a">${btn}</span>` : ''}</li>`);
+  let barra = '';
+  if (window.EST && EST.enderecos().length) {
+    const ens = EST.enderecos(), n = ens.reduce((s, en) => s + EST.exNo(en.id).length, 0), c = ens.reduce((s, en) => s + EST.cap(en), 0), p = c ? Math.round(n * 100 / c) : 0;
+    barra = `<div class="ac-ocup"><div class="inline" style="justify-content:space-between"><b>Ocupação das estantes</b><span class="num">${p}%</span></div><div class="ac-bar"><span style="width:${Math.min(p, 100)}%" class="${p > 90 ? 'bad' : p > 75 ? 'warn' : ''}"></span></div><span class="small muted">${n} de ${c} lugares em ${plural(EST.estantes().length, 'módulo', 'módulos')}</span></div>`;
+    const sem = ex.filter(e => !e.enderecoId && !['Emprestado', 'Reservado'].includes(e.status)).length;
+    if (sem) lin('Sem endereço na estante', sem, 'exemplares ainda não alocados', `<button class="btn sm" data-act="go" data-v="estantes">Alocar</button>`, 'warn');
+  }
+  if (window.WMS) { const inc = S.obras.filter(o => WMS.pendencias(o).length).length; if (inc) lin('Cadastro incompleto', inc, 'obras sem capa ou sem algum dado', `<button class="btn sm" data-act="inIncompletos">Ajustar</button>`, 'warn'); }
+  const etq = ex.filter(e => !e.etiqueta).length; if (etq) lin('Etiquetas a imprimir', etq, 'exemplares com etiqueta pendente', `<button class="btn sm" data-act="go" data-v="etiquetas">Imprimir</button>`);
+  const man = ex.filter(e => e.status === 'Em manutenção').length; if (man) lin('Em manutenção', man, 'fora da lista de disponíveis', `<button class="btn sm" data-act="go" data-v="catalogo">Catálogo</button>`);
+  const dan = ex.filter(e => e.estado === 'Danificado' && e.status !== 'Em manutenção').length; if (dan) lin('Danificados', dan, 'registrados na auditoria, ainda em uso', '', 'bad');
+  return `<section class="panel"><div class="panel-head"><h2>Acervo</h2></div>${barra}${linhas.length ? `<ul class="td-lista">${linhas.join('')}</ul>` : '<p class="small muted">Nada pendente no acervo.</p>'}</section>`;
+}
+function inicioMovimento() {
+  const hoje = TODAY(), meses = [];
+  for (let k = 11; k >= 0; k--) { const d = new Date(+hoje.slice(0, 4), +hoje.slice(5, 7) - 1 - k, 1); meses.push(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`); }
+  const cont = Object.fromEntries(meses.map(m => [m, 0])), porObra = {};
+  S.emprestimos.forEach(l => { const m = String(l.dataEmp).slice(0, 7); if (m in cont) { cont[m]++; const o = (exem(l.exId) || {}).obraId; if (o) porObra[o] = (porObra[o] || 0) + 1; } });
+  const max = Math.max(1, ...Object.values(cont)), NM = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+  const mesAt = cont[meses[11]], mesAnt = cont[meses[10]], tot = Object.values(cont).reduce((a, b) => a + b, 0);
+  const top = Object.entries(porObra).sort((a, b) => b[1] - a[1]).slice(0, 5);
+  return `<section class="panel"><div class="panel-head"><h2>Movimento</h2><span class="small muted">últimos 12 meses</span></div>
+    <p class="small"><b>${mesAt}</b> empréstimos este mês${mesAnt || mesAt ? ` · ${mesAnt} no mês passado` : ''} · ${tot} no período</p>
+    <div class="mv-graf" role="img" aria-label="Empréstimos por mês nos últimos 12 meses">${meses.map(m => `<div class="mv-col" title="${NM[+m.slice(5) - 1]}/${m.slice(2, 4)}: ${cont[m]}"><span class="mv-n">${cont[m] || ''}</span><span class="mv-b ${m === meses[11] ? 'at' : ''}" style="height:${Math.round(cont[m] * 100 / max)}%"></span><span class="mv-m">${NM[+m.slice(5) - 1]}</span></div>`).join('')}</div>
+    ${top.length ? `<h3 class="small muted" style="margin:14px 0 6px">Mais emprestados</h3><ol class="mv-top">${top.map(([id, n]) => `<li><button class="linklike mv-link" data-act="go" data-v="obra" data-id="${id}">${esc((obra(id) || {}).titulo || '')}</button><span class="small muted">${plural(n, 'vez', 'vezes')}</span></li>`).join('')}</ol>` : ''}</section>`;
+}
+function inicioBuscaRes(q) {
+  q = String(q || '').trim(); if (q.length < 2) return '';
+  const nq = norm(q), d = digits(q), R = [];
+  const pc = parseCodigo(q); if (pc) { const ex = exByNum(pc.num); if (ex) R.push(`<button class="bs-i" data-act="go" data-v="obra" data-id="${ex.obraId}"><span class="hash">${ex.codigo}</span><span>${esc((obra(ex.obraId) || {}).titulo || '')}<span class="small muted"> · ${esc(ex.status)} · ${esc(ex.local || '')}</span></span></button>`); }
+  S.obras.filter(o => norm(`${o.titulo} ${o.autor}`).includes(nq) || (d.length >= 6 && digits(o.isbn).includes(d))).slice(0, 5).forEach(o => R.push(`<button class="bs-i" data-act="go" data-v="obra" data-id="${o.id}">${ic('book')}<span>${esc(o.titulo)}<span class="small muted"> · ${esc(o.autor || '')} · ${exSummary(o.id).txt}</span></span></button>`));
+  S.usuarios.filter(u => norm(u.nome).includes(nq) || (d.length >= 4 && digits(u.cpf).includes(d))).slice(0, 5).forEach(u => R.push(`<div class="bs-row"><button class="bs-i" data-act="go" data-v="usuario" data-id="${u.id}">${ic('user')}<span>${esc(u.nome)}<span class="small muted"> · ${esc(u.status)}${activeOf(u.id).length ? ` · ${plural(activeOf(u.id).length, 'livro', 'livros')} com ele` : ''}</span></span></button>${u.status === 'Ativo' ? `<button class="btn sm" data-act="go" data-v="emprestar" data-user-id="${u.id}">${ic('swap')} Emprestar</button>` : ''}</div>`));
+  return R.length ? R.join('') : `<p class="small muted bs-vazio">Nada encontrado para "${esc(q)}".</p>`;
+}
 VIEWS.inicio = {
   render() {
-    const k = kpis(), cfg = S.config;
-    const att = activeLoans().filter(l => ['atrasado', 'breve', 'pendente'].includes(loanSt(l).code)).sort((a, b) => a.dataPrev.localeCompare(b.dataPrev));
-    const recent = [...S.emprestimos].sort((a, b) => b.dataEmp.localeCompare(a.dataEmp)).slice(0, 6);
+    const k = kpis();
+    const recent = [...S.emprestimos].sort((a, b) => b.dataEmp.localeCompare(a.dataEmp)).slice(0, 5);
     const kpi = (label, val, note, cls = '', act = '') => act
       ? `<button class="kpi ${cls}" ${act}><span class="k-label">${label}</span><span class="k-val">${val}</span><span class="k-note">${note}</span></button>`
       : `<div class="kpi ${cls}"><span class="k-label">${label}</span><span class="k-val">${val}</span><span class="k-note">${note}</span></div>`;
+    const fx = (label, val, note, act) => `<${act ? `button ${act}` : 'div'} class="fx-i"><span class="fx-v">${val}</span><span class="fx-l">${label}</span>${note ? `<span class="fx-n">${note}</span>` : ''}</${act ? 'button' : 'div'}>`;
     return `
-    <div class="page-head"><div><h1>Olá, ${esc(firstName())}</h1><p class="sub">Dados atualizados às ${UI.lastUpdate}. ${k.atrasados ? `${plural(k.atrasados, 'empréstimo atrasado precisa', 'empréstimos atrasados precisam')} de atenção.` : 'Nenhum empréstimo atrasado.'}</p></div>
+    <div class="page-head in-head"><div><h1>Olá, ${esc(firstName())}</h1><p class="sub">Dados atualizados às ${UI.lastUpdate}.</p></div>
       <button class="btn sm" data-act="refresh">${ic('refresh')} Atualizar</button></div>
-    ${pedidosAviso()}
-    ${cadPend().length ? `<div class="note warn"><b>${plural(cadPend().length, 'cadastro de menor feito pelo portal aguarda', 'cadastros de menores feitos pelo portal aguardam')} aprovação</b><span>${cadPend().slice(0, 3).map(u => esc(u.nome)).join(', ')}${cadPend().length > 3 ? '…' : ''} <button class="btn sm" data-act="cadPendVer">Conferir e aprovar</button></span></div>` : ''}
-    ${(() => { const au = audAtual(); if (!au) return ''; const s = audStats(au); return `<div class="note warn"><b>Auditoria do acervo em andamento</b><span>${s.ok + s.falta} conferidos · ${s.pend} pendentes · ${s.falta} não encontrados. <button class="btn sm" data-act="go" data-v="auditoria">Continuar conferência</button></span></div>`; })()}
+    <div class="in-busca"><form data-form="inBusca" class="search big" role="search"><span class="sr">Buscar</span>${ic('search')}<input id="in-q" data-in="inBusca" value="${esc(UI.inQ || '')}" placeholder="Buscar livro, autor, ISBN, usuário, CPF ou código (ex.: 23)" autocomplete="off" aria-controls="in-res">${window.WMS ? `<button type="button" class="btn sm" data-act="inLer" aria-label="Ler código com a câmera">${ic('scan')}</button>` : ''}</form>
+      <div id="in-res" class="bs-res" role="listbox">${inicioBuscaRes(UI.inQ)}</div></div>
     <div class="quick">
       <button class="btn primary" data-act="go" data-v="emprestar">${ic('swap')} Novo empréstimo</button>
-      <button class="btn" data-act="go" data-v="emprestados" data-f="ativos">${ic('ret')} Registrar devolução</button>
+      <button class="btn" data-act="go" data-v="receber">${ic('ret')} Receber livros</button>
       <button class="btn" data-act="go" data-v="obraForm">${ic('book')} Cadastrar livro</button>
       <button class="btn" data-act="go" data-v="usuarioForm">${ic('user')} Cadastrar usuário</button>
     </div>
-    <div class="kpis">
-      ${kpi('Títulos', k.titulos, `${k.exemplares} exemplares no acervo`)}
-      ${kpi('Disponíveis', k.disp, k.manut ? `${k.manut} em manutenção` : 'prontos para empréstimo')}
-      ${kpi('Emprestados', k.emp, 'exemplares fora da biblioteca')}
-      ${kpi('Usuários ativos', k.usuarios, 'autorizados a retirar')}
-      ${kpi(`Vencem em até ${cfg.antecedencia} dias`, k.breve, 'ver lista', k.breve ? 'warn' : '', 'data-act="go" data-v="emprestados" data-f="breve"')}
-      ${kpi('Atrasados', k.atrasados, 'ver lista', k.atrasados ? 'bad' : '', 'data-act="go" data-v="emprestados" data-f="atrasado"')}
-      ${kpi('Pedidos do portal', solPend().length, solPend().length ? 'aguardando confirmação' : 'nenhum aguardando', solPend().length ? 'warn' : '', 'data-act="go" data-v="pedidos"')}
-      ${k.pend ? kpi('Aguardando protocolo', k.pend, k.pendAntigos ? `${k.pendAntigos} há mais de 1 dia` : 'anexar assinatura', k.pendAntigos ? 'bad' : 'warn', 'data-act="go" data-v="emprestados" data-f="pendente"') : ''}
-      ${k.ocPend ? kpi('Ocorrências pendentes', k.ocPend, 'avarias e extravios', 'bad', 'data-act="go" data-v="ocorrencias"') : ''}
+    <div class="fx">
+      ${fx('títulos', k.titulos, `${k.exemplares} exemplares`, 'data-act="go" data-v="catalogo"')}
+      ${fx('disponíveis', k.disp, k.manut ? `${k.manut} em manutenção` : '')}
+      ${fx('emprestados', k.emp, k.atrasados ? `<b class="bad">${k.atrasados} atrasados</b>` : 'nenhum atrasado', 'data-act="go" data-v="emprestados" data-f="ativos"')}
+      ${fx('usuários ativos', k.usuarios, '', 'data-act="go" data-v="usuarios"')}
     </div>
-    <div class="grid-2">
-      <section class="panel"><div class="panel-head"><h2>Precisa de atenção</h2><button class="btn sm ghost" data-act="go" data-v="emprestados" data-f="ativos">Ver todos</button></div>
-        ${loanRows(att, { compact: true, empty: 'Nenhum atraso ou vencimento próximo.' })}</section>
-      <section class="panel"><div class="panel-head"><h2>Empréstimos recentes</h2><button class="btn sm ghost" data-act="go" data-v="emprestados" data-f="todos">Histórico</button></div>
-        ${loanRows(recent, { compact: true })}</section>
+    <div class="in-grid">
+      <div class="in-col">${inicioTarefas()}
+        <section class="panel"><div class="panel-head"><h2>Empréstimos recentes</h2><button class="btn sm ghost" data-act="go" data-v="emprestados" data-f="todos">Histórico</button></div>
+          ${recent.length ? `<ul class="td-lista">${recent.map(l => { const u = user(l.userId), o = obra(exem(l.exId).obraId), st = loanSt(l); return `<li class="td-i"><span class="td-t"><b>${esc(u.nome)}</b><span class="small muted">${esc(o.titulo)} · ${fmtD(l.dataEmp)}</span></span><span class="td-a">${pill(st.label, st.cls)}</span></li>`; }).join('')}</ul>` : '<div class="empty">Nenhum empréstimo ainda.</div>'}</section></div>
+      <div class="in-col">${inicioAcervo()}${inicioMovimento()}</div>
     </div>
     ${(S.digitais || []).length ? (() => { // versão 1.10.1: resumo da Biblioteca Virtual no Início
       const pend = S.digitais.filter(d => d.ativo && d.autorizacao === 'pendente').length, ativos = S.digitais.filter(d => d.ativo).length - pend, lt = Object.values(S.leiturasDig || {}).reduce((a, b) => a + b, 0), ult = [...S.digitais].sort((a, b) => String(b.criadoEm).localeCompare(String(a.criadoEm))).slice(0, 5);
@@ -581,9 +645,9 @@ VIEWS.inicio = {
         <div class="kpis">${kpi('Livros no portal', ativos, pend ? `${pend} aguardando autorização` : 'todos liberados', pend ? 'warn' : '')}${kpi('Leituras no mês', S.leiturasDigMes || 0, 'livros abertos no portal')}${kpi('Leituras no total', lt, 'desde o início')}</div>
         <h3 class="small muted" style="margin:14px 0 6px">Últimos cadastrados</h3><div class="dig-ult">${ult.map(d => `<button class="dig-ult-i" data-act="digEditar" data-id="${d.id}"><span class="dig-capa">${d.capa ? `<img src="${esc(d.capa)}" alt="">` : ic('tablet')}</span><span><b>${esc(d.titulo)}</b><span class="small muted">${esc(d.autor || 'Autor não informado')} · ${d.ativo ? '' : 'desativado · '}${plural((S.leiturasDig || {})[d.id] || 0, 'leitura', 'leituras')}</span></span></button>`).join('')}</div></section>`; })() : ''}
     ${isAdmin() ? acsResumoHTML() : ''}`;
-  }
+  },
+  after() { if (UI.inFoco) { UI.inFoco = false; const i = $('#in-q'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } }
 };
-
 /* ---- Catálogo ---- */
 function exSummary(oid) {
   const ex = S.exemplares.filter(e => e.obraId === oid && e.status !== 'Baixado');
@@ -667,11 +731,12 @@ VIEWS.obra = {
             : e.status === 'Em manutenção' ? `<button class="btn sm" data-act="exStatus" data-id="${e.id}" data-to="Disponível">Disponibilizar</button><button class="btn sm danger" data-act="exStatus" data-id="${e.id}" data-to="Baixado">Dar baixa</button>`
             : (isAdmin() ? `<button class="btn sm" data-act="exStatus" data-id="${e.id}" data-to="Disponível">Reativar</button>` : '');
           return `<tr><td data-label="Código"><span class="hash">${e.codigo}<button class="icon-btn" data-act="copy" data-txt="${e.codigo}" aria-label="Copiar código">${ic('copy')}</button></span>${isAdmin() ? `<button class="icon-btn" data-act="exFix" data-id="${e.id}" aria-label="Corrigir sigla do código" title="Corrigir sigla">${ic('edit')}</button>` : ''}</td>
-            <td data-label="Localização">${esc(e.local)}${e.enderecoId && window.EST && EST.ender(e.enderecoId) ? `<button class="icon-btn" data-act="go" data-v="estantes" data-hi="${e.enderecoId}" aria-label="Ver ${esc(e.local)} na estante" title="Ver na estante">${ic('pin')}</button>` : ''}${e.status !== 'Baixado' ? `<button class="icon-btn" data-act="exLocal" data-id="${e.id}" aria-label="Mudar a prateleira de ${e.codigo}" title="Mudar a prateleira">${ic('edit')}</button>` : ''}</td>
-            <td data-label="Situação">${pill(e.status, EX_CLS[e.status])}${l ? `<div class="s">com ${esc(user(l.userId).nome)} até ${fmtD(l.dataPrev)}</div>` : e.obs ? `<div class="s">${esc(e.obs)}</div>` : ''}</td>
+            <td data-label="Localização">${esc(e.local)}${e.enderecoId && window.EST && EST.ender(e.enderecoId) ? `<button class="icon-btn" data-act="go" data-v="estantes" data-hi="${e.enderecoId}" aria-label="Ver ${esc(e.local)} na estante" title="Ver na estante">${ic('pin')}</button>` : ''}${e.status !== 'Baixado' ? `<button class="icon-btn" data-act="exLocal" data-id="${e.id}" aria-label="Mudar a prateleira de ${e.codigo}" title="Mudar a prateleira">${ic('edit')}</button>` : ''}${window.WMS ? `<button class="icon-btn" data-act="wmsHist" data-id="${e.id}" aria-label="Histórico de endereços de ${e.codigo}" title="Histórico de endereços">${ic('clock')}</button>` : ''}</td>
+            <td data-label="Situação">${pill(e.status, EX_CLS[e.status])}${l ? `<div class="s">com ${esc(user(l.userId).nome)} até ${fmtD(l.dataPrev)}</div>` : e.obs ? `<div class="s">${esc(e.obs)}</div>` : ''}${e.estado && e.status !== 'Baixado' ? `<div class="s">Estado: <b>${esc(e.estado)}</b>${e.estadoObs ? ` · ${esc(e.estadoObs)}` : ''}${window.WMS ? ` <button class="icon-btn" data-act="wmsAjustar" data-id="${e.id}" data-estado="1" aria-label="Atualizar estado" title="Atualizar estado">${ic('edit')}</button>` : ''}</div>` : e.status !== 'Baixado' && window.WMS ? `<div class="s"><button class="btn sm ghost" data-act="wmsAjustar" data-id="${e.id}" data-estado="1">Registrar estado</button></div>` : ''}</td>
             <td data-label="Etiqueta">${e.etiqueta ? 'Impressa' : '<span class="chip">Pendente</span>'}</td>
             <td class="actions">${acts}</td></tr>`;
         }).join('')}</tbody></table></div></section>
+      ${esperaPainel(o)}
       <section class="panel"><h2>Histórico de empréstimos</h2>${loanRows(hist, { empty: 'Esta obra ainda não foi emprestada.' })}</section>`;
   }
 };
@@ -689,7 +754,8 @@ VIEWS.obraForm = {
             <div class="field" id="fw-isbn"><label for="f-isbn">ISBN</label>
               <div class="inline"><input id="f-isbn" value="${o ? v('isbn') : esc(P.isbn || '')}" inputmode="numeric" placeholder="978-85-..." ${o && o.semIsbn ? 'disabled' : ''}><button type="button" class="btn" data-act="gbIsbn" ${o && o.semIsbn ? 'disabled' : ''}>${ic('search')} Buscar</button></div>
               ${podeEscanear() ? `<button type="button" class="btn scan-cta" data-act="scanIsbnForm" ${o && o.semIsbn ? 'disabled' : ''}>${ic('scan')} Ler código de barras</button>` : ''}
-              <span class="hint">Preenche título, autor, editora e ano automaticamente.</span><span class="msg" id="m-isbn"></span></div>
+              <span class="hint">Preenche título, autor, editora e ano automaticamente.</span><span class="msg" id="m-isbn"></span>
+              ${S.geminiOk ? `<label class="btn scan-cta" style="margin-top:6px">${ic('camera')} Ler foto da capa ou da ficha<input type="file" accept="image/*" multiple hidden data-ch="obFotoLer"></label><span class="hint">Para livro sem ISBN ou que a internet não conhece: fotografe a capa e/ou a ficha catalográfica (até 2 fotos). O Gemini lê e completa os campos vazios.</span>` : ''}</div>
             <div class="field" style="align-content:center"><label class="check"><input type="checkbox" id="f-semisbn" data-ch="semIsbn" ${o && o.semIsbn ? 'checked' : ''}> Livro sem ISBN</label>
               <span class="hint">Apostilas, materiais da casa e livros antigos.</span></div>
           </div>
@@ -849,71 +915,106 @@ function respBox(u) {
 }
 
 /* ---- Empréstimo ---- */
+// versão 2.6: empréstimo rápido — CPF, matrícula ou nome; vários livros por protocolo; leitura pela câmera
 function findLoanUser() {
-  const d = UI.draft; d.userChecked = true; d.err = ''; d.termo = false;
-  const c = digits(d.cpf); d.choices = null;
+  const d = UI.draft; d.userChecked = true; d.err = ''; d.choices = null;
+  const txt = String(d.cpf || '').trim(), c = digits(txt);
+  if (/[a-zà-ú]/i.test(txt)) { // nome
+    const nq = norm(txt); if (nq.length < 3) { d.userId = null; d.userMsg = 'Digite ao menos 3 letras do nome.'; return; }
+    const us = S.usuarios.filter(u => norm(u.nome).includes(nq)).sort((a, b) => (a.status === 'Ativo' ? 0 : 1) - (b.status === 'Ativo' ? 0 : 1) || a.nome.localeCompare(b.nome, 'pt-BR'));
+    if (us.length === 1) { d.userId = us[0].id; d.userMsg = ''; return; }
+    d.userId = null; d.choices = us.slice(0, 8).map(u => u.id); d.choicesNome = true; d.userMsg = us.length ? '' : `Ninguém cadastrado com "${txt}".`; if (!us.length) d.choices = null; return;
+  }
+  d.choicesNome = false;
   if (c.length >= 1 && c.length <= 6) { // matrícula do associado
     const u = S.usuarios.find(x => x.assocId && x.matricula === +c); d.userId = u ? u.id : null; d.userMsg = u ? '' : `Nenhum associado com a matrícula ${fmtMat(c)}.`; return;
   }
-  if (c.length !== 11 || !cpfValido(c)) { d.userId = null; d.userMsg = c.length === 11 ? 'CPF inválido. Confira os dígitos.' : 'Digite os 11 dígitos do CPF ou a matrícula do associado.'; return; }
+  if (c.length !== 11 || !cpfValido(c)) { d.userId = null; d.userMsg = c.length === 11 ? 'CPF inválido. Confira os dígitos.' : 'Digite o CPF, a matrícula do associado ou o nome.'; return; }
   const us = usersByCPF(c);
   if (us.length > 1) { d.userId = null; d.choices = us.map(x => x.id); d.userMsg = ''; return; } // responsável e dependentes com o mesmo CPF
   const u = us[0]; d.userId = u ? u.id : null; d.userMsg = u ? '' : 'CPF não encontrado. A pessoa precisa ser cadastrada como usuário autorizado.';
 }
-function findLoanEx() {
-  const d = UI.draft; d.exChecked = true; d.err = ''; d.termo = false;
-  const p = parseCodigo(d.cod);
-  if (!p) { d.exId = null; d.exMsg = 'Digite o número da etiqueta (ex.: 42) ou o código completo (LIV-0042-ESP).'; return; }
-  const ex = exByNum(p.num);
-  if (!ex) { d.exId = null; d.exMsg = `Nenhum exemplar com o número ${fmtNum(p.num)}.`; return; }
-  if (p.sigla && !ex.codigo.endsWith('-' + p.sigla)) { d.exId = null; d.exMsg = `O número ${fmtNum(p.num)} é ${ex.codigo}, não ${p.sigla}. Confira a etiqueta.`; return; }
-  d.cod = ex.codigo; d.exId = ex.id; d.exMsg = '';
+// livro separado (pedido do portal ou lista de espera) para esta mesma pessoa pode sair direto
+const solDela = (ex, u) => u && (S.solicitacoes || []).find(x => x.exId === ex.id && x.status === 'pendente' && x.userId === u.id);
+function loanItemBlocks(ex, u, itens) {
+  const r = ex.status === 'Separado' && solDela(ex, u) ? exBlocks(Object.assign({}, ex, { status: 'Disponível' }), u) : exBlocks(ex, u);
+  if (S.config.impedeMesmaObra && itens.some(i => i.exId !== ex.id && (exem(i.exId) || {}).obraId === ex.obraId)) r.push('Já tem outro exemplar desta obra neste empréstimo');
+  return r;
+}
+// devolve { ok, msg } — acrescenta o livro lido/digitado ao empréstimo
+function loanAdd(txt) {
+  const d = UI.draft, u = d.userId ? user(d.userId) : null; d.err = '';
+  txt = String(txt || '').trim(); if (!txt) return { ok: false, msg: 'Digite ou leia o código da etiqueta.' };
+  let ex = null;
+  const isbn = digits(txt);
+  if (/^97[89]\d{10}$/.test(isbn) || /^\d{9}[\dX]$/i.test(txt.replace(/[-\s]/g, ''))) {
+    const o = obraPorIsbn(isbn); if (!o) return { ok: false, msg: `O ISBN ${isbn} não está no catálogo.` };
+    const cs = S.exemplares.filter(e => e.obraId === o.id && e.status !== 'Baixado' && !d.itens.some(i => i.exId === e.id));
+    ex = cs.find(e => e.status === 'Separado' && solDela(e, u)) || cs.find(e => e.status === 'Disponível') || cs[0];
+    if (!ex) return { ok: false, msg: `${o.titulo}: nenhum exemplar ativo.` };
+  } else {
+    const pc = parseCodigo(txt); if (!pc) return { ok: false, msg: 'Digite o número da etiqueta (ex.: 42), o código completo ou o ISBN.' };
+    ex = exByNum(pc.num); if (!ex) return { ok: false, msg: `Nenhum exemplar com o número ${fmtNum(pc.num)}.` };
+    if (pc.sigla && !ex.codigo.endsWith('-' + pc.sigla)) return { ok: false, msg: `O número ${fmtNum(pc.num)} é ${ex.codigo}, não ${pc.sigla}. Confira a etiqueta.` };
+  }
+  if (d.itens.some(i => i.exId === ex.id)) return { ok: false, msg: `${ex.codigo} já está na lista.` };
+  const b = loanItemBlocks(ex, u, d.itens); if (b.length) return { ok: false, msg: `${ex.codigo}: ${b.join('; ')}` };
+  const lim = u ? S.config.maxExemplares - activeOf(u.id).length : S.config.maxExemplares;
+  if (d.itens.length >= lim) return { ok: false, msg: `Limite de ${S.config.maxExemplares} livros por pessoa${u ? ` (já está com ${activeOf(u.id).length})` : ''}.` };
+  d.itens.push({ exId: ex.id, estado: ex.estado && ex.estado !== 'Danificado' ? ex.estado : 'Bom', obs: '' });
+  return { ok: true, msg: `${ex.codigo} · ${obra(ex.obraId).titulo}` };
 }
 function loanState() {
-  const d = UI.draft; const u = d.userId ? user(d.userId) : null; const ex = d.exId ? exem(d.exId) : null;
-  const ub = u ? userBlocks(u) : null; const eb = ex ? exBlocks(ex, u) : null;
+  const d = UI.draft, u = d.userId ? user(d.userId) : null;
+  const ub = u ? userBlocks(u) : null;
+  const itens = d.itens.map(i => ({ i, ex: exem(i.exId) })).filter(x => x.ex), eb = u ? itens.map(x => loanItemBlocks(x.ex, u, d.itens)) : [];
   let dateErr = '';
   if (!d.dataEmp || !d.dataPrev) dateErr = 'Informe as duas datas.';
   else if (d.dataPrev < d.dataEmp) dateErr = 'A devolução prevista não pode ser anterior à data do empréstimo.';
-  const ok = u && ex && ub.length === 0 && eb.length === 0 && !dateErr;
-  return { u, ex, ub, eb, dateErr, ok };
+  const lim = u ? S.config.maxExemplares - activeOf(u.id).length : 0;
+  const ok = !!u && ub.length === 0 && itens.length > 0 && itens.length <= lim && eb.every(b => !b.length) && !dateErr;
+  return { u, ub, itens, eb, dateErr, ok, lim };
 }
 VIEWS.emprestar = {
   render() {
-    const d = UI.draft, s = loanState(), cfg = S.config;
-    const uRes = !d.userChecked ? '<p class="small muted">Digite o CPF (ou a matrícula do associado) e toque em Buscar.</p>'
-      : !s.u && d.choices ? `<div class="note info"><b>Este CPF está em mais de um cadastro</b><span>Responsável e dependentes usam o mesmo CPF. Escolha quem vai retirar:</span><span class="btns">${d.choices.map(id => user(id)).filter(Boolean).map(x => `<button class="btn sm" data-act="loanPick" data-id="${x.id}">${esc(x.nome)}${x.assocId ? ` · ${fmtMat(x.matricula)}` : ''}</button>`).join('')}</span></div>`
-      : !s.u ? `<div class="note bad"><b>${esc(d.userMsg)}</b>${digits(d.cpf).length === 11 && cpfValido(d.cpf) ? `<span><button class="btn sm" data-act="go" data-v="usuarioForm" data-cpf="${digits(d.cpf)}">Cadastrar este CPF</button></span>` : ''}</div>`
-      : `<div class="result"><span class="big">${esc(s.u.nome)}</span><span>${pill(s.u.status, US_CLS[s.u.status])} <span class="small muted">· ${activeOf(s.u.id).length} de ${cfg.maxExemplares} exemplares em uso</span></span>
-         ${s.ub.length ? `<div class="note bad"><b>Empréstimo bloqueado</b><ul>${s.ub.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>` : '<div class="note ok"><b>Pode retirar livros</b></div>'}</div>`;
-    const o = s.ex ? obra(s.ex.obraId) : null;
-    const eRes = !d.exChecked ? `<p class="small muted">O código está na etiqueta do livro. Basta digitar o número. <button class="btn sm ghost" data-act="go" data-v="catalogo">Procurar no catálogo</button></p>`
-      : !s.ex ? `<div class="note bad"><b>${esc(d.exMsg)}</b></div>`
-      : `<div class="result"><span class="hash">${s.ex.codigo}</span><span class="big">${esc(o.titulo)}</span><span class="small">${esc(o.autor)} · ${esc(generoNome(o.genero))} · ${esc(s.ex.local)}</span><span>${pill(s.ex.status, EX_CLS[s.ex.status])}</span>
-         ${s.eb.length ? `<div class="note bad"><b>Exemplar indisponível para este empréstimo</b><ul>${s.eb.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>` : ''}</div>`;
-    const done1 = s.u && !s.ub.length, done2 = s.ex && !s.eb.length;
-    return `<div class="page-head"><div><h1>Novo empréstimo</h1><p class="sub">Vincule um usuário autorizado a um exemplar disponível.</p></div></div>
-    <div class="steps">
-      <section class="panel"><h2 class="step-title"><span class="step-n ${done1 ? 'done' : ''}">${done1 ? '✓' : '1'}</span>Usuário</h2>
-        <form data-form="loanUser" class="field"><label for="l-cpf">CPF ou matrícula do associado</label><div class="inline"><input id="l-cpf" class="mono" data-in="loanCpf" inputmode="numeric" value="${esc(d.cpf)}" placeholder="000.000.000-00" autocomplete="off"><button class="btn" aria-label="Buscar usuário">${ic('search')}</button></div></form>
+    const d = UI.draft, s = loanState(), cfg = S.config, u = s.u;
+    const uRes = !d.userChecked ? '<p class="small muted">CPF, matrícula do associado ou nome. Enter para buscar.</p>'
+      : !u && d.choices ? `<div class="note info"><b>${d.choicesNome ? 'Escolha a pessoa' : 'Este CPF está em mais de um cadastro'}</b>${d.choicesNome ? '' : '<span>Responsável e dependentes usam o mesmo CPF. Escolha quem vai retirar:</span>'}<span class="btns">${d.choices.map(id => user(id)).filter(Boolean).map(x => `<button class="btn sm" data-act="loanPick" data-id="${x.id}">${esc(x.nome)}${x.assocId ? ` · ${fmtMat(x.matricula)}` : ''}${x.status !== 'Ativo' ? ` · ${esc(x.status.toLowerCase())}` : ''}</button>`).join('')}</span></div>`
+      : !u ? `<div class="note bad"><b>${esc(d.userMsg)}</b>${digits(d.cpf).length === 11 && cpfValido(d.cpf) ? `<span><button class="btn sm" data-act="go" data-v="usuarioForm" data-cpf="${digits(d.cpf)}">Cadastrar este CPF</button></span>` : ''}</div>`
+      : `<div class="result ln-user"><span class="big">${esc(u.nome)}</span><span>${pill(u.status, US_CLS[u.status])} <span class="small muted">· ${activeOf(u.id).length} de ${cfg.maxExemplares} livros em uso${menorResp(u) ? ' · menor: o responsável assina' : ''}</span> <button class="btn sm ghost" data-act="loanTroca">Trocar</button></span>
+         ${s.ub.length ? `<div class="note bad"><b>Empréstimo bloqueado</b><ul>${s.ub.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>` : ''}
+         ${(() => { const sep = (S.solicitacoes || []).filter(x => x.status === 'pendente' && x.userId === u.id && !d.itens.some(i => i.exId === x.exId)); return sep.length ? `<div class="note info"><b>${plural(sep.length, 'livro separado', 'livros separados')} para ${esc(u.nome.split(' ')[0])}</b><span>${sep.map(x => `<button class="btn sm" data-act="loanAddSep" data-id="${x.exId}">${ic('plus')} ${esc((obra(x.obraId) || {}).titulo || '')}</button>`).join(' ')}</span></div>` : ''; })()}</div>`;
+    const done1 = u && !s.ub.length, done2 = s.itens.length > 0 && s.eb.every(b => !b.length);
+    const EST = ['Bom', 'Desgastado', 'Danificado'];
+    const itensHTML = s.itens.map(({ i, ex }, k) => { const o = obra(ex.obraId), b = s.eb[k] || []; return `<li class="ln-item ${b.length ? 'bad' : ''}"><span class="ln-capa">${o.capa ? `<img src="${esc(o.capa)}" alt="">` : ic('book')}</span>
+      <span class="td-t"><b>${esc(o.titulo)}</b><span class="small muted"><span class="mono">${ex.codigo}</span> · ${esc(o.autor || '')}</span>${b.length ? `<span class="small" style="color:var(--bad)">${esc(b.join('; '))}</span>` : ''}
+        <span class="seg sm" role="group" aria-label="Estado de ${esc(o.titulo)}">${EST.map(e => `<button type="button" data-act="loanEst" data-k="${k}" data-e="${e}" aria-pressed="${i.estado === e}">${e}</button>`).join('')}</span>
+        ${i.estado !== 'Bom' ? `<input class="ln-obs" data-in="loanObs" data-k="${k}" value="${esc(i.obs)}" placeholder="O que tem? (ex.: capa riscada)">` : ''}</span>
+      <button class="icon-btn" data-act="loanDel" data-k="${k}" aria-label="Tirar ${esc(o.titulo)}">${ic('x')}</button></li>`; }).join('');
+    const atalhos = [[cfg.prazo, `${cfg.prazo} dias`], [7, '7 dias'], [14, '14 dias'], [30, '30 dias']].filter((x, k, a) => a.findIndex(y => y[0] === x[0]) === k);
+    return `<div class="page-head"><div><h1>Novo empréstimo</h1><p class="sub">Pessoa, livros e pronto: um protocolo só para todos os livros.</p></div></div>
+    <div class="steps ln">
+      <section class="panel"><h2 class="step-title"><span class="step-n ${done1 ? 'done' : ''}">${done1 ? '✓' : '1'}</span>Quem vai levar</h2>
+        ${u ? '' : `<form data-form="loanUser" class="field"><label for="l-cpf">CPF, matrícula ou nome</label><div class="inline"><input id="l-cpf" data-in="loanCpf" value="${esc(d.cpf)}" placeholder="CPF, matrícula ou nome" autocomplete="off"><button class="btn" aria-label="Buscar usuário">${ic('search')}</button></div></form>`}
         ${uRes}</section>
-      <section class="panel"><h2 class="step-title"><span class="step-n ${done2 ? 'done' : ''}">${done2 ? '✓' : '2'}</span>Exemplar</h2>
-        <form data-form="loanEx" class="field"><label for="l-hash">Código da etiqueta</label><div class="inline"><input id="l-hash" class="mono" data-in="loanHash" value="${esc(d.cod)}" placeholder="Ex.: 42 ou LIV-0042-ESP" autocomplete="off" autocapitalize="characters"><button class="btn" aria-label="Buscar exemplar">${ic('search')}</button></div></form>
-        ${eRes}</section>
-      <section class="panel"><h2 class="step-title"><span class="step-n ${s.ok ? 'done' : ''}">${s.ok ? '✓' : '3'}</span>Datas e protocolo</h2>
-        <div class="field"><label for="l-emp">Data do empréstimo</label><input id="l-emp" type="date" data-ch="loanEmp" value="${d.dataEmp}" ${isAdmin() ? '' : 'readonly'}>${isAdmin() ? '<span class="hint">Admin pode registrar retroativamente.</span>' : ''}</div>
-        <div class="field"><label for="l-prev">Devolução prevista</label><input id="l-prev" type="date" data-ch="loanPrev" value="${d.dataPrev}" min="${d.dataEmp}"><span class="hint">Sugerida pelo prazo padrão de ${cfg.prazo} dias. Pode ser ajustada.</span></div>
-        <div class="field"><label for="l-estado">Estado do livro na retirada</label><textarea id="l-estado" data-in="loanEstado" placeholder="Ex.: bom estado; capa com leve desgaste" style="min-height:56px">${esc(d.estado)}</textarea><span class="hint">Opcional. Fica registrado para comparar na devolução.</span></div>
+      <section class="panel"><h2 class="step-title"><span class="step-n ${done2 ? 'done' : ''}">${done2 ? '✓' : '2'}</span>Livros <span class="small muted">${s.itens.length}${u ? ` de ${Math.max(s.lim, 0)}` : ''}</span></h2>
+        <form data-form="loanEx" class="field"><label for="l-hash">Etiqueta ou ISBN</label><div class="inline"><input id="l-hash" class="mono" data-in="loanHash" value="${esc(d.cod)}" placeholder="Ex.: 42 · Enter para incluir" autocomplete="off" autocapitalize="characters"><button class="btn" aria-label="Incluir livro">${ic('plus')}</button>${window.WMS ? `<button type="button" class="btn" data-act="loanCam" aria-label="Ler com a câmera">${ic('scan')}</button>` : ''}</div></form>
+        ${d.exMsg ? `<div class="note bad"><span>${esc(d.exMsg)}</span></div>` : ''}
+        ${s.itens.length ? `<ul class="ln-lista">${itensHTML}</ul>` : `<p class="small muted">Leia ou digite a etiqueta de cada livro. <button class="btn sm ghost" data-act="go" data-v="catalogo">Procurar no catálogo</button></p>`}</section>
+      <section class="panel"><h2 class="step-title"><span class="step-n ${s.ok ? 'done' : ''}">${s.ok ? '✓' : '3'}</span>Devolução e protocolo</h2>
+        <div class="field"><label for="l-prev">Devolver até</label><input id="l-prev" type="date" data-ch="loanPrev" value="${d.dataPrev}" min="${d.dataEmp}">
+          <div class="inline wrap" style="margin-top:6px">${atalhos.map(([n, l]) => `<button type="button" class="chip ${d.dataPrev === addDays(d.dataEmp, n) ? 'on' : ''}" data-act="loanPrazo" data-n="${n}">${l}</button>`).join('')}</div></div>
+        ${isAdmin() ? `<details class="ln-mais"><summary>Data da retirada (${fmtD(d.dataEmp)})</summary><div class="field"><label for="l-emp">Data do empréstimo</label><input id="l-emp" type="date" data-ch="loanEmp" value="${d.dataEmp}"><span class="hint">Só o admin pode registrar retirada em outra data.</span></div></details>` : ''}
         ${s.dateErr ? `<div class="note bad"><b>${s.dateErr}</b></div>` : ''}
         ${d.err ? `<div class="note bad"><b>${esc(d.err)}</b></div>` : ''}
-        ${s.ok ? `<div class="note info"><b>Resumo</b><span>${esc(s.u.nome)} retira <b>${esc(o.titulo)}</b> e devolve até <b>${fmtD(d.dataPrev)}</b> (${plural(diffDays(d.dataEmp, d.dataPrev), 'dia', 'dias')}).</span></div>` : ''}
-        <div class="termo"><b>Termo de responsabilidade</b><p>${esc(termoTexto())}</p><span class="hint">Vai impresso no protocolo para a pessoa assinar.</span></div>
-        <button class="btn primary lg" data-act="confirmLoan" ${s.ok ? '' : 'disabled'}>${ic('check')} Gerar protocolo para assinatura</button>
-        <p class="small muted" style="text-align:center">O empréstimo só fica ativo depois que o protocolo assinado for anexado. Até lá, o exemplar fica reservado.</p>
+        ${s.ok ? `<div class="note info"><b>Resumo</b><span>${esc(u.nome)} leva <b>${plural(s.itens.length, 'livro', 'livros')}</b> e devolve até <b>${fmtD(d.dataPrev)}</b> (${plural(diffDays(d.dataEmp, d.dataPrev), 'dia', 'dias')}).</span></div>` : ''}
+        <details class="termo"><summary><b>Termo de responsabilidade</b> <span class="small muted">vai impresso no protocolo</span></summary><p>${esc(termoTexto())}</p></details>
+        <button class="btn primary lg" data-act="confirmLoan" ${s.ok ? '' : 'disabled'}>${ic('check')} Gerar protocolo${s.itens.length > 1 ? ` (${s.itens.length} livros)` : ''}</button>
+        <p class="small muted" style="text-align:center">O empréstimo fica ativo quando o protocolo assinado for anexado. Até lá, os livros ficam reservados.</p>
         <button class="btn ghost sm" data-act="go" data-v="emprestar">Limpar</button></section>
     </div>`;
   },
-  after() { const d = UI.draft; if (!d.userChecked && window.innerWidth > 900) $('#l-cpf')?.focus(); }
+  after() { const d = UI.draft, f = d.foco; d.foco = ''; if (window.innerWidth <= 900 && !f) return; const el = f ? $(f) : !d.userId ? $('#l-cpf') : $('#l-hash'); if (el) el.focus(); }
 };
 VIEWS.emprestimoOk = {
   render() {
@@ -932,16 +1033,18 @@ VIEWS.emprestimoOk = {
 const LOCAL_PROT = 'Passo Fundo/RS'; // versão 1.4: local e data saem preenchidos (data da geração do protocolo)
 function protocoloDoc(pr) {
   const l = S.emprestimos.find(x => x.id === pr.loanId) || {}, u = user(l.userId), ex = exem(l.exId), o = obra(ex.obraId), op = S.operadores.find(x => x.email === pr.geradoPor);
+  const varios = pr.tipo === 'retirada' ? protLoans(pr).map(id => S.emprestimos.find(x => x.id === id)).filter(Boolean) : [l];
   const al = assocLinhas(), ren = pr.tipo === 'renovacao', rs = menorResp(u);
   const row = (k, v, cls = '') => `<tr><th>${k}</th><td class="${cls}">${v}</td></tr>`;
   return `<article class="doc" aria-label="Protocolo">
     <header class="doc-h"><img src="${LOGO}" alt=""><div><b>Biblioteca da ${esc(al.nome)}</b>${al.l1 ? `<em class="doc-info">${esc(al.l1)}</em>` : ''}${al.l2 ? `<em class="doc-info">${esc(al.l2)}</em>` : ''}<span>${ren ? 'Protocolo de renovação de empréstimo' : 'Protocolo de empréstimo'}</span></div><div class="doc-n">Nº ${pr.id}<br>${fmtD(pr.geradoEm.slice(0, 10))}</div></header>
     <h4>Usuário</h4><table class="doc-t">${row('Nome', esc(u.nome))}${row(u.cpfResp ? 'CPF (do responsável)' : 'CPF', fmtCPF(u.cpf), 'mono')}${row('E-mail', esc(u.email || '—'))}${row('Telefone', esc(u.telefone || '—'))}${rs ? row('Nascimento', fmtD(u.nascimento)) : ''}</table>
     ${rs ? `<h4>Responsável legal</h4><table class="doc-t">${row('Nome', esc(u.respNome))}${row('Parentesco', esc(u.respParentesco))}${row('CPF', fmtCPF(u.respCpf), 'mono')}${row('Telefone', esc(u.respTelefone))}${row('E-mail', esc(u.respEmail))}</table>` : ''}
-    <h4>Livro</h4><table class="doc-t">${row('Título', esc(o.titulo))}${row('Autor', esc(o.autor))}${row('Código', ex.codigo, 'mono')}${row('Gênero', esc(generoNome(o.genero)))}${row('Localização', esc(ex.local))}</table>
+    ${varios.length > 1 ? `<h4>Livros (${varios.length})</h4><table class="doc-t doc-livros"><thead><tr><th>Código</th><th>Título e autor</th><th>Estado na retirada</th></tr></thead><tbody>${varios.map(x => { const e = exem(x.exId), ob = obra(e.obraId); return `<tr><td class="mono">${e.codigo}</td><td>${esc(ob.titulo)}<br><span class="small">${esc(ob.autor)}</span></td><td>${esc(x.estadoRetirada || 'Não informado')}</td></tr>`; }).join('')}</tbody></table>`
+      : `<h4>Livro</h4><table class="doc-t">${row('Título', esc(o.titulo))}${row('Autor', esc(o.autor))}${row('Código', ex.codigo, 'mono')}${row('Gênero', esc(generoNome(o.genero)))}${row('Localização', esc(ex.local))}</table>`}
     <h4>${ren ? 'Renovação' : 'Empréstimo'}</h4><table class="doc-t">${ren
-      ? row('Empréstimo nº', l.id, 'mono') + row('Retirada', fmtD(l.dataEmp)) + row('Vencimento anterior', fmtD(pr.dataPrevAnterior)) + row('Novo vencimento', `<b>${fmtD(pr.novaDataPrev)}</b>`)
-      : row('Retirada', fmtD(l.dataEmp)) + row('Devolver até', `<b>${fmtD(pr.novaDataPrev)}</b>`) + row('Estado na retirada', esc(l.estadoRetirada || 'Não informado'))}${row('Operador', esc(op ? op.nome : pr.geradoPor))}</table>
+      ? row('Empréstimo nº', l.id, 'mono') + row('Retirada', fmtD(l.dataEmp)) + row('Vencimento anterior', fmtD(pr.dataPrevAnterior)) + row('Novo vencimento', `<b>${fmtD(pr.novaDataPrev)}</b>`) + (pr.motivo ? row('Renovação com atraso', esc(pr.motivo)) : '')
+      : row('Retirada', fmtD(l.dataEmp)) + row('Devolver até', `<b>${fmtD(pr.novaDataPrev)}</b>`) + (varios.length > 1 ? '' : row('Estado na retirada', esc(l.estadoRetirada || 'Não informado')))}${row('Operador', esc(op ? op.nome : pr.geradoPor))}</table>
     <h4>Termo de responsabilidade</h4><p class="doc-termo">${rs ? `Eu, ${esc(u.respNome)}, responsável legal por ${esc(u.nome)}, assumo as condições abaixo. ` : ''}${esc(pr.termoTexto)}</p>
     <p class="doc-place">${LOCAL_PROT}, ${fmtD(pr.geradoEm.slice(0, 10))}.</p>
     <div class="doc-sign"><div><span class="sig-box"></span><span class="line"></span>${rs ? `Assinatura do responsável legal<br><b>${esc(u.respNome)}</b>` : `Assinatura do usuário<br><b>${esc(u.nome)}</b>`}</div><div><span class="sig-box">${op && op.assinatura ? `<img src="data:image/png;base64,${op.assinatura}" alt="Assinatura de ${esc(op.nome)}">` : ''}</span><span class="line"></span>Operador responsável<br><b>${esc(op ? op.nome : pr.geradoPor)}</b></div></div>
@@ -969,10 +1072,11 @@ VIEWS.protocolo = {
     if (!pr || !l) return `<div class="page-head"><div><h1>Protocolo não encontrado</h1><p class="sub">O empréstimo pode ter sido cancelado.</p></div></div><button class="btn" data-act="go" data-v="emprestados">Livros emprestados</button>`;
     if (!UI.prot || UI.prot.id !== pr.id) UI.prot = { id: pr.id, file: null, ok: false, printed: false };
     const u = user(l.userId), o = obra(exem(l.exId).obraId), pend = pr.status === 'pendente', ren = pr.tipo === 'renovacao';
+    const nL = ren ? 1 : protLoans(pr).length, titulos = nL > 1 ? plural(nL, 'livro', 'livros') : esc(o.titulo);
     const step = (n, t, done, cur) => `<li class="${done ? 'done' : cur ? 'cur' : ''}"><span class="step-n ${done ? 'done' : ''}">${done ? '✓' : n}</span>${t}</li>`;
     const dd = diasDesde(pr.geradoEm);
     return `<div><button class="back" data-act="go" data-v="emprestados" data-f="${pend ? 'pendente' : 'todos'}">${ic('back')} Livros emprestados</button>
-      <div class="page-head"><div><h1>${ren ? 'Protocolo de renovação' : 'Protocolo de empréstimo'}</h1><p class="sub mono">${pr.id}</p><p class="sub">${esc(u.nome)} · ${esc(o.titulo)} · ${pill(pend ? 'Aguardando protocolo assinado' : pr.status === 'anexado' ? 'Protocolo anexado' : 'Cancelado', pend ? (dd >= 1 ? 'bad' : 'warn') : pr.status === 'anexado' ? 'ok' : 'mute')}</p></div></div></div>
+      <div class="page-head"><div><h1>${ren ? 'Protocolo de renovação' : 'Protocolo de empréstimo'}</h1><p class="sub mono">${pr.id}</p><p class="sub">${esc(u.nome)} · ${titulos} · ${pill(pend ? 'Aguardando protocolo assinado' : pr.status === 'anexado' ? 'Protocolo anexado' : 'Cancelado', pend ? (dd >= 1 ? 'bad' : 'warn') : pr.status === 'anexado' ? 'ok' : 'mute')}</p></div></div></div>
       ${pend && dd >= 1 ? `<div class="note bad"><span>Este protocolo foi gerado há ${plural(dd, 'dia', 'dias')} e ainda não tem o documento assinado. ${ren ? 'Enquanto isso, vale o vencimento anterior.' : 'O exemplar segue reservado.'}</span></div>` : ''}
       ${pend ? `<ol class="prot-steps">${step(1, 'Imprimir', UI.prot.printed, !UI.prot.printed)}${step(2, 'Colher a assinatura', false, UI.prot.printed)}${step(3, 'Anexar o documento assinado', false, false)}</ol>` : ''}
       <div class="prot-layout">
@@ -987,7 +1091,7 @@ VIEWS.protocolo = {
             <div id="prot-prev">${protPreviewHTML()}</div>
             <label class="check"><input type="checkbox" id="prot-ok" data-ch="protOk" ${UI.prot.ok ? 'checked' : ''}> Conferi: está assinado, legível e é o protocolo nº ${pr.id}</label>
             <button class="btn primary lg" id="btn-prot" data-act="protAttach" data-id="${pr.id}" ${UI.prot.file && UI.prot.ok ? '' : 'disabled'}>${ic('check')} ${ren ? 'Anexar e renovar' : 'Anexar e ativar empréstimo'}</button>
-            ${ren ? '' : '<div class="note"><span>O exemplar está <b>reservado</b> e não entra na contagem de atrasos nem nos alertas até o empréstimo ser ativado.</span></div>'}
+            ${ren ? '' : `<div class="note"><span>${nL > 1 ? `Os ${nL} livros estão <b>reservados</b> e não entram` : 'O exemplar está <b>reservado</b> e não entra'} na contagem de atrasos nem nos alertas até o empréstimo ser ativado.</span></div>`}
             <button class="btn danger sm" data-act="protCancel" data-id="${pr.id}" style="justify-self:start">${ren ? 'Cancelar renovação' : 'Cancelar empréstimo'}</button>`
           : pr.status === 'anexado' ? `<h2>Documento assinado</h2>${anexoInfo(pr)}` : `<h2>Protocolo cancelado</h2><p class="muted">Cancelado em ${fmtStamp(pr.canceladoEm)}.</p>`}
         </section>
@@ -1022,7 +1126,7 @@ VIEWS.emprestados = {
   render() {
     const f = P.f || 'ativos';
     return `<div class="page-head"><div><h1>Livros emprestados</h1><p class="sub">Acompanhe vencimentos, registre devoluções e consulte o histórico. Os mais urgentes aparecem primeiro.</p></div>
-      <button class="btn primary" data-act="go" data-v="emprestar">${ic('swap')} Novo empréstimo</button></div>
+      <span class="inline wrap"><button class="btn" data-act="go" data-v="receber">${ic('ret')} Receber livros</button><button class="btn primary" data-act="go" data-v="emprestar">${ic('swap')} Novo empréstimo</button></span></div>
       <div class="toolbar"><label class="search"><span class="sr">Buscar</span>${ic('search')}<input id="emp-q" data-in="empQ" value="${esc(P.q || '')}" placeholder="CPF, nome, título ou código" autocomplete="off"></label>
         <div class="field" style="flex:0 1 160px"><label class="sr" for="emp-de">Retirados a partir de</label><input id="emp-de" type="date" data-ch="empDe" value="${P.de || ''}" title="Retirados a partir de"></div>
         <div class="field" style="flex:0 1 160px"><label class="sr" for="emp-ate">Retirados até</label><input id="emp-ate" type="date" data-ch="empAte" value="${P.ate || ''}" title="Retirados até"></div></div>
@@ -1045,6 +1149,8 @@ function lblCandidates() {
     .sort((a, b) => obra(a.obraId).titulo.localeCompare(obra(b.obraId).titulo, 'pt-BR'));
 }
 const shortTitle = t => t.length > 30 ? t.slice(0, 29).trimEnd() + '…' : t;
+const carregaQRApp = () => window.qrcode ? Promise.resolve() : new Promise((ok, err) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js'; sc.onload = ok; sc.onerror = () => err(new Error('Não foi possível carregar o gerador de QR. Confira a internet.')); document.head.appendChild(sc); });
+const qrEtq = txt => { const q = qrcode(0, 'M'); q.addData(txt); q.make(); return q.createSvgTag({ cellSize: 2, margin: 0, scalable: true }); };
 function sheetHTML() {
   const L = UI.lbl, per = L.cols * L.rows, start = Math.min(Math.max(1, +L.start || 1), per);
   const sel = S.exemplares.filter(e => L.sel.has(e.id));
@@ -1053,7 +1159,7 @@ function sheetHTML() {
   for (let i = 0; i < per; i++) {
     if (i < skip) { cells += '<div class="lbl used" title="Etiqueta já usada"></div>'; continue; }
     const e = sel[i - skip];
-    cells += e ? `<div class="lbl"><div class="l1">Biblioteca Luzes de Aruanda</div><div class="l3">${e.codigo}</div><div class="l2">${esc(shortTitle(obra(e.obraId).titulo))}</div></div>` : '<div class="lbl"></div>';
+    cells += e ? `<div class="lbl${L.qr !== false ? ' com-qr' : ''}">${L.qr !== false ? `<div class="lbl-qr">${window.qrcode ? qrEtq(e.codigo) : ''}</div>` : ''}<div class="lbl-tx"><div class="l1">Biblioteca Luzes de Aruanda</div><div class="l3">${e.codigo}</div><div class="l2">${esc(shortTitle(obra(e.obraId).titulo))}</div></div></div>` : '<div class="lbl"></div>';
   }
   return `<div class="sheet-wrap"><div class="sheet" style="grid-template-columns:repeat(${L.cols},1fr);grid-template-rows:repeat(${L.rows},1fr)">${cells}</div></div>
     <p class="small muted" style="text-align:center">${plural(sel.length, 'etiqueta selecionada', 'etiquetas selecionadas')} · ${plural(sheets, 'folha', 'folhas')}${sheets > 1 ? ' (prévia da primeira)' : ''}</p>`;
@@ -1064,7 +1170,9 @@ function lblPrintHTML() {
   const cells = Array(start - 1).fill(null).concat(sel), pages = [];
   for (let i = 0; i < cells.length; i += per) pages.push(cells.slice(i, i + per));
   const w = (210 - 2 * L.ml - (L.cols - 1) * L.gx) / L.cols, h = (297 - 2 * L.mt - (L.rows - 1) * L.gy) / L.rows;
-  return pages.map(pg => `<div class="lbl-page" style="padding:${L.mt}mm ${L.ml}mm;grid-template-columns:repeat(${L.cols},${w.toFixed(2)}mm);grid-template-rows:repeat(${L.rows},${h.toFixed(2)}mm);column-gap:${L.gx}mm;row-gap:${L.gy}mm">${pg.map(e => e ? `<div class="lbl-p"><div class="l1">Biblioteca Luzes de Aruanda</div><div class="l3">${e.codigo}</div><div class="l2">${esc(shortTitle(obra(e.obraId).titulo))}</div></div>` : '<div></div>').join('')}</div>`).join('');
+  // versão 2.6: QR com o código do exemplar (lido pela câmera na alocação em lote e na auditoria)
+  const qr = L.qr !== false && !!window.qrcode, qmm = Math.max(10, Math.min(18, h - 3, w * 0.38)).toFixed(1);
+  return pages.map(pg => `<div class="lbl-page" style="padding:${L.mt}mm ${L.ml}mm;grid-template-columns:repeat(${L.cols},${w.toFixed(2)}mm);grid-template-rows:repeat(${L.rows},${h.toFixed(2)}mm);column-gap:${L.gx}mm;row-gap:${L.gy}mm">${pg.map(e => e ? `<div class="lbl-p${qr ? ' com-qr' : ''}">${qr ? `<div class="lbl-qr" style="width:${qmm}mm;height:${qmm}mm">${qrEtq(e.codigo)}</div>` : ''}<div class="lbl-tx"><div class="l1">Biblioteca Luzes de Aruanda</div><div class="l3">${e.codigo}</div><div class="l2">${esc(shortTitle(obra(e.obraId).titulo))}</div></div></div>` : '<div></div>').join('')}</div>`).join('');
 }
 VIEWS.etiquetas = {
   render() {
@@ -1087,6 +1195,7 @@ VIEWS.etiquetas = {
             <div class="field"><label for="lbl-ml">Margem lateral (mm)</label><input id="lbl-ml" inputmode="decimal" value="${L.ml}" data-ch="lblMm" data-k="ml"></div>
             <div class="field"><label for="lbl-gx">Espaço entre colunas (mm)</label><input id="lbl-gx" inputmode="decimal" value="${L.gx}" data-ch="lblMm" data-k="gx"></div>
             <div class="field"><label for="lbl-gy">Espaço entre linhas (mm)</label><input id="lbl-gy" inputmode="decimal" value="${L.gy}" data-ch="lblMm" data-k="gy"></div>
+            <label class="check field full"><input type="checkbox" data-ch="lblQr" ${L.qr !== false ? 'checked' : ''}> Com QR do código (para ler com a câmera)</label>
             <div class="field full"><label for="lbl-start">Começar na etiqueta nº</label><input id="lbl-start" type="number" min="1" max="${L.cols * L.rows}" value="${L.start}" data-ch="lblStart" style="max-width:120px"><span class="hint">Para aproveitar uma folha já usada em parte.</span></div>
           </div>
           <div id="sheet-area">${sheetHTML()}</div>
@@ -1094,6 +1203,7 @@ VIEWS.etiquetas = {
         </section>
       </div>`;
   }
+  , after() { if (UI.lbl && UI.lbl.qr !== false && !window.qrcode) carregaQRApp().then(() => { if ($('#sheet-area')) lblRefresh(); }).catch(() => { }); }
 };
 
 /* ---- Alertas ---- */
@@ -1166,7 +1276,8 @@ VIEWS.configuracoes = {
           ${num('c-prazo', 'Prazo padrão (dias)', c.prazo, 'Sugere a data de devolução.', 1, 120)}
           ${num('c-max', 'Máximo de exemplares por usuário', c.maxExemplares, 'Empréstimos simultâneos.', 1, 20)}
           ${num('c-renov', 'Renovações permitidas', c.renovacoes, '0 desativa a renovação.', 0, 5)}
-          ${num('c-drenov', 'Dias por renovação', c.diasRenov, 'Somados ao vencimento atual.', 1, 120)}
+          ${num('c-drenov', 'Dias por renovação', c.diasRenov, 'Somados ao vencimento atual (com atraso, contados a partir do dia da renovação).', 1, 120)}
+          <div class="field"><label for="c-renatr">Renovar empréstimo atrasado</label><select id="c-renatr">${[['admin', 'Só o administrador'], ['operador', 'Qualquer operador'], ['nao', 'Não permitir']].map(([v, t]) => `<option value="${v}" ${(c.renovaAtraso || 'admin') === v ? 'selected' : ''}>${t}</option>`).join('')}</select><span class="hint">Pede o motivo e pode passar do limite de renovações.</span></div>
           ${num('c-dsol', 'Dias de separação (portal)', c.diasSolicitacao || 2, 'Quanto tempo o livro pedido pelo portal fica separado esperando confirmação.', 1, 15)}
           <div class="field full"><label class="check"><input type="checkbox" id="c-bloq" ${c.bloqueiaAtraso ? 'checked' : ''}> Bloquear novo empréstimo para quem está com livro atrasado</label></div>
           <div class="field full"><label class="check"><input type="checkbox" id="c-mesma" ${c.impedeMesmaObra ? 'checked' : ''}> Impedir duas cópias da mesma obra com o mesmo usuário</label></div>
@@ -1525,7 +1636,19 @@ const ACT = {
 
   /* Usuários */
   usSt(t) { P.st = t.dataset.st; render(); },
-  loanPick(t) { const d = UI.draft; d.userId = t.dataset.id; d.choices = null; d.userMsg = ''; render(); },
+  loanPick(t) { const d = UI.draft; d.userId = t.dataset.id; d.choices = null; d.userMsg = ''; d.foco = '#l-hash'; render(); },
+  loanTroca() { const d = UI.draft; d.userId = null; d.userChecked = false; d.cpf = ''; d.foco = '#l-cpf'; render(); },
+  loanDel(t) { UI.draft.itens.splice(+t.dataset.k, 1); UI.draft.foco = '#l-hash'; render(); },
+  loanEst(t) { const it = UI.draft.itens[+t.dataset.k]; if (it) { it.estado = t.dataset.e; if (it.estado === 'Bom') it.obs = ''; } render(); },
+  loanPrazo(t) { const d = UI.draft; d.dataPrev = addDays(d.dataEmp, +t.dataset.n); render(); },
+  loanAddSep(t) { const ex = exem(t.dataset.id); if (!ex) return; const r = loanAdd(ex.codigo); UI.draft.exMsg = r.ok ? '' : r.msg; render(); },
+  loanCam() {
+    const d = UI.draft;
+    WMS.leitorLivre({ titulo: 'Ler os livros', placeholder: 'Nº da etiqueta ou ISBN', dica: 'Leia a etiqueta (ou o código de barras do ISBN) de cada livro. Toque em Concluir no fim.', pronto: 'Leia a etiqueta do livro.',
+      painel: () => `<p class="small"><b>${plural(d.itens.length, 'livro', 'livros')}</b> na lista${d.itens.length ? ': ' + d.itens.map(i => `<span class="hash">${(exem(i.exId) || {}).codigo}</span>`).join(' ') : ''}</p>`,
+      onRead(txt) { const r = loanAdd(txt); return { tipo: r.ok ? 'ok' : 'bad', msg: r.msg }; },
+      fim() { closeModal(); d.exMsg = ''; render(); } });
+  },
   usSincronizar() {
     run(async () => { const r = await api('usuarios.sincronizar', {}, { msg: 'Buscando o cadastro da Secretaria…' }); await boot(true); toast(`Secretaria: ${plural(r.novos, 'novo cadastro', 'novos cadastros')}, ${plural(r.atualizados, 'atualizado', 'atualizados')}`); });
   },
@@ -1551,12 +1674,13 @@ const ACT = {
   },
 
   /* Empréstimo */
-  fillHash(t) { UI.draft.cod = t.dataset.h; findLoanEx(); render(); },
+  fillHash(t) { const r = loanAdd(t.dataset.h); UI.draft.exMsg = r.ok ? '' : r.msg; render(); },
   confirmLoan() {
     const d = UI.draft; const s = loanState();
-    if (!s.ok) { d.err = 'Os dados mudaram. Confira usuário e exemplar.'; render(); return; }
+    if (!s.ok) { d.err = 'Os dados mudaram. Confira a pessoa e os livros.'; render(); return; }
+    const estados = {}; d.itens.forEach(i => { estados[i.exId] = { estado: i.estado, obs: (i.obs || '').trim() }; });
     run(async () => {
-      try { const r = await api('emprestimo.criar', { userId: d.userId, exId: d.exId, dataEmp: d.dataEmp, dataPrev: d.dataPrev, estado: (d.estado || '').trim() }, { msg: 'Gerando protocolo…' }); go('protocolo', { id: r.protocoloId }); envioAuto(r.protocoloId); }
+      try { const r = await api('emprestimo.criar', { userId: d.userId, exIds: d.itens.map(i => i.exId), estados, dataEmp: d.dataEmp, dataPrev: d.dataPrev }, { msg: 'Gerando protocolo…' }); go('protocolo', { id: r.protocoloId }); envioAuto(r.protocoloId); }
       catch (e) { if (e.code === 'VALIDATION') { d.err = e.message; render(); } else throw e; }
     });
   },
@@ -1601,8 +1725,12 @@ const ACT = {
   devolver(t) {
     const l = S.emprestimos.find(x => x.id === t.dataset.id);
     const valor = (l.termo && l.termo.valor) || S.config.valorTaxa;
+    const ex = exem(l.exId), est0 = ['Bom', 'Desgastado', 'Danificado'].find(e => String(l.estadoRetirada || '').startsWith(e)) || ex.estado || 'Bom';
+    UI.devEst = est0 === 'Danificado' ? 'Danificado' : est0;
     openModal(`<h2>Registrar devolução</h2>${loanSummaryFacts(l)}${termoBox(l, true)}
       <div class="field"><label for="m-dev">Data da devolução</label><input id="m-dev" type="date" value="${TODAY()}" min="${l.dataEmp}" max="${TODAY()}"></div>
+      <div class="field"><span class="lbl">Estado físico do livro</span><div class="seg" role="group" aria-label="Estado físico" id="m-devest">${['Bom', 'Desgastado', 'Danificado'].map(e => `<button type="button" data-act="devEst" data-e="${e}" aria-pressed="${UI.devEst === e}">${e}</button>`).join('')}</div>
+        <span class="hint">Na retirada: ${esc(l.estadoRetirada || 'não informado')}.</span><input id="m-devestobs" class="ln-obs" placeholder="O que mudou? (opcional)" style="margin-top:6px"></div>
       <fieldset><legend style="font-size:.95rem">Estado do livro</legend>
         <label class="check"><input type="radio" name="m-cond" value="ok" data-ch="devCond" checked> Em bom estado</label>
         <label class="check"><input type="radio" name="m-cond" value="manutencao" data-ch="devCond"> Precisa de manutenção (sem cobrança)</label>
@@ -1618,20 +1746,24 @@ const ACT = {
   },
   devConfirm(t) {
     const cond = (document.querySelector('input[name="m-cond"]:checked') || {}).value || 'ok';
-    const p = { loanId: t.dataset.id, dataDev: $('#m-dev').value, condicao: cond, obs: $('#m-devobs').value.trim() };
+    const p = { loanId: t.dataset.id, dataDev: $('#m-dev').value, condicao: cond, obs: $('#m-devobs').value.trim(), estado: UI.devEst || '', estadoObs: ($('#m-devestobs') || {}).value || '' };
     if (cond === 'avaria') { p.descricao = $('#m-avdesc').value.trim(); p.reposicao = (document.querySelector('input[name="m-rep"]:checked') || {}).value; p.semReparo = $('#m-semrep').checked; if (!p.descricao) { toast('Descreva a avaria.', 'bad'); $('#m-avdesc').focus(); return; } }
-    run(async () => { await api('emprestimo.devolver', p); closeModal(); render(); toast(cond === 'avaria' ? 'Devolução registrada com ocorrência de avaria.' : cond === 'manutencao' ? 'Devolução registrada. Exemplar enviado para manutenção.' : 'Devolução registrada. Exemplar disponível.'); });
+    const exId = (S.emprestimos.find(x => x.id === p.loanId) || {}).exId;
+    run(async () => { const rr = await api('emprestimo.devolver', p); closeModal(); render(); if (rr && rr.separadoPara) { avisoSeparado(exId, rr.separadoPara); return; } toast(cond === 'avaria' ? 'Devolução registrada com ocorrência de avaria.' : cond === 'manutencao' ? 'Devolução registrada. Exemplar enviado para manutenção.' : 'Devolução registrada. Exemplar disponível.');
+      if (cond === 'ok' && exId && window.WMS) WMS.guardar(exId); }); // versão 2.6: mostra onde guardar o livro
   },
+  devEst(t) { UI.devEst = t.dataset.e; document.querySelectorAll('#m-devest button').forEach(b => b.setAttribute('aria-pressed', b.dataset.e === UI.devEst)); if (UI.devEst === 'Danificado') { const r = document.querySelector('input[name="m-cond"][value="manutencao"]'); if (r && document.querySelector('input[name="m-cond"]:checked').value === 'ok') { r.checked = true; CHG.devCond && CHG.devCond(r); } } },
   renovar(t) {
     const l = S.emprestimos.find(x => x.id === t.dataset.id), r = renewBlocks(l);
-    const nova = addDays(l.dataPrev, S.config.diasRenov);
+    const atraso = loanSt(l).code === 'atrasado', nova = addDays(atraso ? TODAY() : l.dataPrev, S.config.diasRenov);
     openModal(`<h2>Renovar empréstimo</h2>${loanSummaryFacts(l)}
       ${r.length ? `<div class="note bad"><b>Não é possível renovar</b><ul>${r.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div><div class="modal-actions"><button class="btn" data-act="close">Fechar</button></div>`
-        : `<div class="note info"><b>Novo vencimento: ${fmtD(nova)}</b><span>Mais ${S.config.diasRenov} dias. Renovações usadas: ${l.renovacoes} de ${S.config.renovacoes}.</span></div>
+        : `<div class="note info"><b>Novo vencimento: ${fmtD(nova)}</b><span>${atraso ? `${S.config.diasRenov} dias a partir de hoje (o empréstimo está ${loanSt(l).note}).` : `Mais ${S.config.diasRenov} dias.`} Renovações usadas: ${l.renovacoes} de ${S.config.renovacoes}${atraso && l.renovacoes >= S.config.renovacoes ? ' (com atraso, pode passar do limite)' : ''}.</span></div>
+           ${atraso ? `<div class="field"><label for="m-renmot">Motivo da renovação com atraso <span class="req">*</span></label><input id="m-renmot" maxlength="300" placeholder="Ex.: leitora adoeceu e não pôde vir"><span class="hint">Fica registrado no protocolo e no histórico.</span></div>` : ''}
            <p class="small muted">Será gerado um protocolo de renovação para a pessoa assinar. A nova data só vale depois que o documento assinado for anexado.</p>
            <div class="modal-actions"><button class="btn" data-act="close">Cancelar</button><button class="btn primary" data-act="renConfirm" data-id="${l.id}">Gerar protocolo de renovação</button></div>`}`);
   },
-  renConfirm(t) { run(async () => { const r = await api('emprestimo.renovar', { loanId: t.dataset.id }, { msg: 'Gerando protocolo…' }); closeModal(); go('protocolo', { id: r.protocoloId }); envioAuto(r.protocoloId); }); },
+  renConfirm(t) { const m = $('#m-renmot'); if (m && !m.value.trim()) { toast('Informe o motivo da renovação com atraso.', 'bad'); m.focus(); return; } run(async () => { const r = await api('emprestimo.renovar', { loanId: t.dataset.id, motivo: m ? m.value.trim() : '' }, { msg: 'Gerando protocolo…' }); closeModal(); go('protocolo', { id: r.protocoloId }); envioAuto(r.protocoloId); }); },
   detalhe(t) {
     const l = S.emprestimos.find(x => x.id === t.dataset.id);
     const al = S.alertLog.filter(a => a.loanId === l.id).sort((a, b) => b.ts.localeCompare(a.ts));
@@ -1678,7 +1810,7 @@ const ACT = {
 
   /* Etiquetas */
   lblF(t) { UI.lbl.filtro = t.dataset.f; render(); },
-  lblPdf() {
+  lblPdf() { if (UI.lbl.qr !== false && !window.qrcode) { run(async () => { await carregaQRApp(); ACT.lblPdf(); }); return; }
     printHTML(lblPrintHTML(), 'labels-print', () => openModal(`<h2>As etiquetas saíram certas?</h2><p class="muted">Se a impressão ficou desalinhada, ajuste as margens e imprima de novo. Dica: teste antes numa folha comum, colocando-a sobre a folha de etiquetas contra a luz.</p>
       <div class="modal-actions"><button class="btn" data-act="close">Ainda não</button><button class="btn primary" data-act="lblDone">Sim, marcar como impressas</button></div>`));
   },
@@ -1743,19 +1875,34 @@ async function openLibIsbn(isbn) {
   const v = (await r.json())['ISBN:' + isbn]; if (!v) return null;
   return { isbn, titulo: [v.title, v.subtitle].filter(Boolean).join(': '), autor: (v.authors || []).map(a => a.name).join(', '), editora: ((v.publishers || [])[0] || {}).name || '', ano: ((v.publish_date || '').match(/\d{4}/) || [''])[0], idioma: '', fonte: 'Open Library' };
 }
+// versão 2.6: as três fontes são consultadas ao mesmo tempo (até 8 s cada) e os dados são juntados campo a campo,
+// na ordem BrasilAPI → Google Books → Open Library. Título: o mais completo (com subtítulo) quando começa igual ao da fonte preferida.
+const comPrazo = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('demorou')), ms))]);
 async function buscarIsbn(isbn) {
-  const fontes = [brasilApiIsbn, googleIsbn, openLibIsbn];
-  let res = null, falhas = 0;
-  for (const f of fontes) {
-    try {
-      const r = await f(isbn);
-      if (r && r.titulo) {
-        if (!res) res = { ...r, fontes: [r.fonte] };
-        else { let usou = false; for (const k of ['autor', 'editora', 'ano', 'idioma']) if (!res[k] && r[k]) { res[k] = r[k]; usou = true; } if (usou) res.fontes.push(r.fonte); }
-      }
-    } catch (e) { falhas++; }
-    if (res && res.autor && res.editora && res.ano) break;
-  }
+  const fontes = [brasilApiIsbn, googleIsbn, openLibIsbn], rs = new Array(fontes.length);
+  const junta = l => {
+    let res = null;
+    l.filter(r => r && r.status === 'fulfilled' && r.value && r.value.titulo).map(r => r.value).forEach(r => {
+      if (!res) { res = { ...r, fontes: [r.fonte] }; return; }
+      let usou = false;
+      for (const k of ['autor', 'editora', 'ano', 'idioma']) if (!res[k] && r[k]) { res[k] = r[k]; usou = true; }
+      const a = norm(res.titulo), b = norm(r.titulo);
+      if (b.length > a.length + 3 && b.startsWith(a)) { res.titulo = r.titulo; usou = true; }
+      if (usou) res.fontes.push(r.fonte);
+    });
+    return res;
+  };
+  // termina quando todas responderem ou quando as primeiras (na ordem de preferência) já trouxeram autor, editora e ano
+  await new Promise(fim => {
+    let n = 0;
+    fontes.forEach((f, k) => comPrazo(f(isbn), 8000).then(v => { rs[k] = { status: 'fulfilled', value: v }; }, () => { rs[k] = { status: 'rejected' }; }).finally(() => {
+      n++; let pref = 0; while (pref < rs.length && rs[pref]) pref++;
+      const m = junta(rs.slice(0, pref));
+      if (n === fontes.length || (m && m.autor && m.editora && m.ano)) fim();
+    }));
+  });
+  const falhas = rs.filter(r => r && r.status === 'rejected').length;
+  let res = junta(rs.filter(Boolean));
   // ISBN brasileiro (978-85 / 978-65): sugere Português quando nenhuma fonte informou o idioma
   if (res && !res.idioma && /^97(885|865)/.test(isbnComoIsbn13(isbn))) res.idioma = 'Português';
   return { res, falhas, total: fontes.length };
@@ -1849,8 +1996,8 @@ const FORM = {
       catch (e) { if (e.code === 'DUP') { $('#cpf-check').innerHTML = `<div class="note warn"><b>${esc(e.message)}</b><span><button type="button" class="btn sm" data-act="go" data-v="usuario" data-id="${e.extra.userId}">Abrir cadastro existente</button></span></div>`; } else throw e; }
     });
   },
-  loanUser() { UI.draft.cpf = $('#l-cpf').value; findLoanUser(); render(); },
-  loanEx() { UI.draft.cod = $('#l-hash').value; findLoanEx(); render(); },
+  loanUser() { UI.draft.cpf = $('#l-cpf').value; findLoanUser(); if (UI.draft.userId) UI.draft.foco = '#l-hash'; render(); },
+  loanEx() { const d = UI.draft, r = loanAdd($('#l-hash').value); d.exMsg = r.ok ? '' : r.msg; if (r.ok) d.cod = ''; d.foco = '#l-hash'; render(); if (!r.ok) { const i = $('#l-hash'); if (i) i.select(); } },
   config() {
     const n = id => $(id).value;
     const cnpjD = digits($('#a-cnpj').value), aEmail = $('#a-email').value.trim();
@@ -1858,7 +2005,7 @@ const FORM = {
     okA = fieldErr('aemail', aEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(aEmail) ? 'Informe um e-mail válido.' : '') && okA;
     if (!okA) { $('.field.err input')?.focus(); return; }
     const config = {
-      prazo: n('#c-prazo'), maxExemplares: n('#c-max'), renovacoes: n('#c-renov'), diasRenov: n('#c-drenov'), diasSolicitacao: n('#c-dsol'),
+      prazo: n('#c-prazo'), maxExemplares: n('#c-max'), renovacoes: n('#c-renov'), diasRenov: n('#c-drenov'), renovaAtraso: $('#c-renatr').value, diasSolicitacao: n('#c-dsol'),
       bloqueiaAtraso: $('#c-bloq').checked, impedeMesmaObra: $('#c-mesma').checked, antecedencia: n('#c-ant'), repeticaoAtraso: n('#c-rep'),
       horario: $('#c-hora').value, emailResp: $('#c-resp').value.trim(), resumoResp: $('#c-resumo').checked,
       valorTaxa: String($('#c-taxa').value).replace(',', '.'), termo: $('#c-termo').value.trim(),
@@ -1882,9 +2029,9 @@ const INP = {
   usQ(el) { P.q = el.value; $('#us-res').innerHTML = userResults(); },
   empQ(el) { P.q = el.value; P.p = 1; $('#emp-res').innerHTML = empResults(); },
   atQ(el) { P.q = el.value; const pos = el.selectionStart; render(); const n = $('#at-q'); n.focus(); n.setSelectionRange(pos, pos); },
-  loanCpf(el) { el.value = typeCPF(el.value); UI.draft.cpf = el.value; },
+  loanCpf(el) { if (!/[a-zà-ú]/i.test(el.value)) el.value = typeCPF(el.value); UI.draft.cpf = el.value; },
+  loanObs(el) { const it = UI.draft.itens[+el.dataset.k]; if (it) it.obs = el.value; },
   loanHash(el) { UI.draft.cod = el.value.toUpperCase(); },
-  loanEstado(el) { UI.draft.estado = el.value; },
   cpfForm(el) { el.value = typeCPF(el.value); $('#cpf-check').innerHTML = cpfCheckHTML(el.value, P.id); },
   cpfMask(el) { el.value = typeCPF(el.value); },
 };
@@ -1923,6 +2070,7 @@ const CHG = {
   lblPreset(el) { const p = PRESETS.find(x => x.id === el.value); UI.lbl.preset = p.id; if (p.id !== 'custom') Object.assign(UI.lbl, { cols: p.cols, rows: p.rows, mt: p.mt, ml: p.ml, gx: p.gx, gy: p.gy }); UI.lbl.start = 1; render(); },
   lblCols(el) { UI.lbl.cols = Math.min(5, Math.max(1, +el.value || 1)); lblRefresh(); },
   lblRows(el) { UI.lbl.rows = Math.min(15, Math.max(1, +el.value || 1)); lblRefresh(); },
+  lblQr(el) { UI.lbl.qr = el.checked; if (el.checked && !window.qrcode) carregaQRApp().then(lblRefresh); else lblRefresh(); },
   lblStart(el) { UI.lbl.start = Math.min(UI.lbl.cols * UI.lbl.rows, Math.max(1, +el.value || 1)); lblRefresh(); },
   lblMm(el) { const v = parseFloat(String(el.value).replace(',', '.')); UI.lbl[el.dataset.k] = isNaN(v) ? 0 : Math.min(40, Math.max(0, v)); },
 };
@@ -1956,7 +2104,7 @@ function audStats(a) {
   s.pct = s.aConferir ? Math.round(100 * (s.total - s.fora - s.pend - s.naoConf) / s.aConferir) : 100;
   return s;
 }
-function audEscopo(a) { return a.tipo === 'completa' ? 'Completa' : `Por gênero: ${a.generos.map(g => `${generoNome(g)} (${g})`).join(', ')}`; }
+function audEscopo(a) { return a.tipo === 'completa' ? 'Completa' : a.tipo === 'endereco' ? `Por endereço: ${(a.enderecos || []).map(id => (window.EST && EST.ender(id) || {}).codigo || id).join(', ')}` : `Por gênero: ${a.generos.map(g => `${generoNome(g)} (${g})`).join(', ')}`; }
 function audResPill(i) {
   if (i.res === 'ok') return pill(i.fora ? 'Encontrado (consta emprestado)' : 'Está aqui', i.fora ? 'warn' : 'ok');
   if (i.res === 'falta') return pill('Não está', 'bad');
@@ -1994,27 +2142,28 @@ function audListHTML(a) {
   return `<div class="table-wrap cards"><table><thead><tr><th>Código</th><th>Livro</th><th>Localização</th><th>No sistema</th><th>Conferência</th>${ro ? '' : '<th><span class="sr">Ações</span></th>'}</tr></thead><tbody>
     ${list.map(i => `<tr class="${i.res === 'falta' ? 'row-bad' : ''}">
       <td data-label="Código"><span class="hash">${i.codigo}</span></td>
-      <td class="lead" data-label="Livro"><div class="t">${esc(i.titulo)}</div><div class="s">${esc(i.autor)}</div></td>
+      <td class="lead" data-label="Livro"><div class="t">${esc(i.titulo)}</div><div class="s">${esc(i.autor)}</div>${!ro && i.res === 'ok' && window.WMS ? WMS.pendLinha(i.exId) : ''}</td>
       <td data-label="Localização">${esc(i.local)}</td>
       <td data-label="No sistema"><div>${pill(i.sistema, EX_CLS[i.sistema] || 'mute')}${i.fora && i.comQuem ? `<div class="s">com ${esc(i.comQuem)}</div>` : ''}</div></td>
-      <td data-label="Conferência"><div>${audResPill(i)}${i.res && i.res !== 'nao_conferido' ? `<div class="s">${esc((S.operadores.find(o => o.email === i.por) || {}).nome || i.por)} · ${fmtStamp(i.ts).slice(11)}</div>` : ''}</div></td>
-      ${ro ? '' : `<td class="actions"><button class="btn sm ${i.res === 'ok' ? 'primary' : ''}" data-act="audMark" data-id="${i.exId}" data-r="ok" aria-pressed="${i.res === 'ok'}">${ic('check')} Está aqui</button><button class="btn sm ${i.res === 'falta' ? 'danger' : ''}" data-act="audMark" data-id="${i.exId}" data-r="falta" aria-pressed="${i.res === 'falta'}">Não está</button>${i.res ? `<button class="btn sm ghost" data-act="audMark" data-id="${i.exId}" data-r="">Desfazer</button>` : ''}</td>`}
+      <td data-label="Conferência"><div>${audResPill(i)}${i.res === 'ok' && /^Encontrado em /.test(i.obs || '') ? `<div class="s"><b>${esc(i.obs)}</b></div>` : ''}${i.res && i.res !== 'nao_conferido' ? `<div class="s">${esc((S.operadores.find(o => o.email === i.por) || {}).nome || i.por)} · ${fmtStamp(i.ts).slice(11)}</div>` : ''}</div></td>
+      ${ro ? '' : `<td class="actions"><button class="btn sm ${i.res === 'ok' ? 'primary' : ''}" data-act="audMark" data-id="${i.exId}" data-r="ok" aria-pressed="${i.res === 'ok'}">${ic('check')} Está aqui</button>${window.WMS && (S.enderecos || []).length ? `<button class="btn sm ${/^Encontrado em /.test(i.obs || '') ? 'primary' : ''}" data-act="wmsAudOutro" data-id="${i.exId}">${ic('pin')} Em outro endereço</button>` : ''}<button class="btn sm ${i.res === 'falta' ? 'danger' : ''}" data-act="audMark" data-id="${i.exId}" data-r="falta" aria-pressed="${i.res === 'falta'}">Não está</button>${i.res ? `<button class="btn sm ghost" data-act="audMark" data-id="${i.exId}" data-r="">Desfazer</button>` : ''}</td>`}
     </tr>`).join('')}
   </tbody></table></div><p class="small muted">${plural(list.length, 'exemplar', 'exemplares')} · ordenados por localização para facilitar a conferência na estante</p>`;
 }
 
 function audStartPanel() {
-  const T = UI.audNovo || (UI.audNovo = { tipo: 'completa', gens: new Set() });
+  const T = UI.audNovo || (UI.audNovo = { tipo: 'completa', gens: new Set(), ends: new Set() }); T.ends = T.ends || new Set();
   const ativos = S.exemplares.filter(e => e.status !== 'Baixado');
   const cnt = g => ativos.filter(e => obra(e.obraId).genero === g).length;
-  const scope = T.tipo === 'completa' ? ativos : ativos.filter(e => T.gens.has(obra(e.obraId).genero));
+  const scope = T.tipo === 'completa' ? ativos : T.tipo === 'endereco' ? ativos.filter(e => T.ends.has(e.enderecoId)) : ativos.filter(e => T.gens.has(obra(e.obraId).genero));
   const fora = scope.filter(e => AUD_FORA.includes(e.status)).length;
   const gens = [...S.generos].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
   return `<section class="panel"><h2>Iniciar auditoria</h2>
     <p class="small muted">A auditoria tira uma foto do acervo agora e gera a lista de exemplares para conferir na estante. Exemplares baixados ficam de fora.</p>
     <div class="seg" role="radiogroup" aria-label="Tipo de auditoria">
       <button data-act="audTipo" data-t="completa" aria-pressed="${T.tipo === 'completa'}">Completa<span class="n">${ativos.length}</span></button>
-      <button data-act="audTipo" data-t="genero" aria-pressed="${T.tipo === 'genero'}">Por gênero</button></div>
+      <button data-act="audTipo" data-t="genero" aria-pressed="${T.tipo === 'genero'}">Por gênero</button>${window.WMS && (S.enderecos || []).length ? `<button data-act="audTipo" data-t="endereco" aria-pressed="${T.tipo === 'endereco'}">Por endereço</button>` : ''}</div>
+    ${T.tipo === 'endereco' && window.WMS ? WMS.audPick(T) : ''}
     ${T.tipo === 'genero' ? `<div class="gen-pick">${gens.map(g => `<label class="check ${cnt(g.sigla) ? '' : 'muted'}"><input type="checkbox" data-ch="audGen" data-s="${g.sigla}" ${T.gens.has(g.sigla) ? 'checked' : ''} ${cnt(g.sigla) ? '' : 'disabled'}> ${esc(g.nome)} <span class="chip mono">${g.sigla}</span> <span class="small muted">${cnt(g.sigla)}</span></label>`).join('')}</div>` : ''}
     <div class="note ${scope.length ? 'info' : 'warn'}"><span>${scope.length ? `<b>${plural(scope.length, 'exemplar', 'exemplares')}</b> para conferir${fora ? `, dos quais ${fora} ${fora > 1 ? 'estão emprestados' : 'está emprestado'} e não ${fora > 1 ? 'precisam' : 'precisa'} estar na estante` : ''}.` : 'Escolha ao menos um gênero.'}</span></div>
     <button class="btn primary lg" data-act="audStart" ${scope.length ? '' : 'disabled'} style="justify-self:start">${ic('clip')} Iniciar auditoria</button>
@@ -2050,8 +2199,10 @@ VIEWS.auditoria = {
           <div class="kpi ${s.falta ? 'bad' : ''}"><span class="k-label">Não está</span><span class="k-val">${s.falta}</span><span class="k-note">não encontrados</span></div>
           <div class="kpi ${s.pend ? 'warn' : ''}"><span class="k-label">Pendentes</span><span class="k-val">${s.pend}</span><span class="k-note">falta conferir</span></div>
         </div>
-        <form data-form="audCheck" class="field"><label for="aud-q">Conferência rápida</label><div class="inline"><input id="aud-q" class="mono" placeholder="Digite o número da etiqueta e Enter (ex.: 23)" autocomplete="off" autocapitalize="characters"><button class="btn primary">${ic('check')} Está aqui</button></div>
-          <span class="hint">Pegue o livro na estante, digite o número e confirme. Para marcar que um livro não está, use o botão na linha dele.</span></form>
+        ${window.WMS ? WMS.audBotao(a) : ''}
+        <form data-form="audCheck" class="field"><label for="aud-q">Conferência rápida</label><div class="inline"><input id="aud-q" class="mono" placeholder="${window.WMS ? 'Etiqueta (ex.: 23), ISBN ou vão (ex.: M1-3-E) e Enter' : 'Digite o número da etiqueta e Enter (ex.: 23)'}" autocomplete="off" autocapitalize="characters"><button class="btn primary">${ic('check')} Está aqui</button></div>
+          <span class="hint">${window.WMS ? 'Leia ou digite os livros: cada um já conta como encontrado. Depois leia o vão onde estavam para registrar o local (opcional). Também dá para ler o vão primeiro.' : 'Pegue o livro na estante, digite o número e confirme.'} Para marcar que um livro não está, use o botão na linha dele.</span></form>
+        ${window.WMS ? WMS.audPagina(a) : ''}
       </section>
       ${UI.audSheet ? `<section class="panel"><div class="panel-head"><h2>Folha para impressão</h2><button class="btn sm" data-act="audPrint">${ic('print')} Imprimir</button></div><div class="doc-wrap">${audSheet(a, false)}</div></section>` : ''}
       <div class="toolbar"><label class="search"><span class="sr">Buscar</span>${ic('search')}<input id="aud-busca" data-in="audQ" value="${esc(UI.audQ || '')}" placeholder="Título, autor, localização ou código" autocomplete="off"></label></div>
@@ -2078,7 +2229,8 @@ VIEWS.auditoriaRel = {
       ${UI.audSheet ? `<section class="panel"><div class="panel-head"><h2>Relatório para impressão</h2><button class="btn sm" data-act="audPrint" data-id="${a.id}">${ic('print')} Imprimir</button></div><div class="doc-wrap">${audSheet(a, true)}</div></section>` : ''}
       <section class="panel"><h2>Não encontrados (${falta.length})</h2>${falta.length ? `<p class="small muted">Procure de novo antes de dar baixa. Se o livro estava emprestado sem registro, regularize pelo empréstimo.</p>${tbl(falta, (i, ex) => ex && ex.status !== 'Baixado' && isAdmin() ? `<button class="btn sm danger" data-act="audBaixa" data-a="${a.id}" data-id="${i.exId}">Dar baixa como extraviado</button>` : ex && ex.status === 'Baixado' ? '<span class="small muted">Baixa registrada</span>' : '')}` : '<div class="note ok"><b>Nenhum exemplar faltando.</b></div>'}</section>
       ${divFora.length ? `<section class="panel"><h2>Encontrados na estante, mas constavam emprestados (${divFora.length})</h2><p class="small muted">Provável devolução não registrada. Confira e registre a devolução.</p>${tbl(divFora, i => `<button class="btn sm" data-act="go" data-v="emprestados" data-f="ativos" data-q="${i.codigo}">Ver empréstimo</button>`)}</section>` : ''}
-      ${nc.length ? `<section class="panel"><h2>Não conferidos (${nc.length})</h2>${tbl(nc)}</section>` : ''}`;
+      ${nc.length ? `<section class="panel"><h2>Não conferidos (${nc.length})</h2>${tbl(nc)}</section>` : ''}
+      ${window.WMS ? WMS.relOutroEnd(a) + WMS.relEstado(a) + WMS.relPend(a) : ''}`;
   }
 };
 
@@ -2086,7 +2238,7 @@ Object.assign(ACT, {
   audTipo(t) { UI.audNovo.tipo = t.dataset.t; render(); },
   audStart() {
     const T = UI.audNovo;
-    run(async () => { await api('auditoria.iniciar', { tipo: T.tipo, generos: [...T.gens] }, { msg: 'Preparando a lista de conferência…' }); UI.audNovo = null; UI.audF = 'todos'; UI.audQ = ''; UI.audSheet = false; render(); toast('Auditoria iniciada'); });
+    run(async () => { await api('auditoria.iniciar', { tipo: T.tipo, generos: [...T.gens], enderecos: [...(T.ends || [])] }, { msg: 'Preparando a lista de conferência…' }); UI.audNovo = null; UI.audF = 'todos'; UI.audQ = ''; UI.audSheet = false; render(); toast('Auditoria iniciada'); });
   },
   audMark(t) {
     const a = audAtual(); if (!a) return; const i = a.itens.find(x => x.exId === t.dataset.id); if (!i) return;
@@ -2097,7 +2249,11 @@ Object.assign(ACT, {
         <div class="modal-actions"><button class="btn" data-act="close">Cancelar</button><button class="btn danger" data-act="audFaltaOk" data-id="${i.exId}">Não está</button></div>`);
       return;
     }
-    run(async () => { await api('auditoria.marcar', { audId: a.id, exId: i.exId, res: r }); render(); });
+    run(async () => {
+      await api('auditoria.marcar', { audId: a.id, exId: i.exId, res: r });
+      const pd = r === 'ok' && window.WMS ? WMS.marcaLido(i.exId) : [];
+      render(); if (pd.length) toast(`${i.codigo}: falta ${pd.join(', ')}. Use "Ajustar" na linha do livro.`, 'bad');
+    });
   },
   audFaltaOk(t) {
     const a = audAtual(); if (!a) return;
@@ -2111,10 +2267,11 @@ Object.assign(ACT, {
     const a = audAtual(); if (!a) return; const s = audStats(a);
     openModal(`<h2>Concluir auditoria</h2><dl class="facts"><div><dt>Está aqui</dt><dd>${s.ok}</dd></div><div><dt>Não está</dt><dd>${s.falta}</dd></div><div><dt>Pendentes</dt><dd>${s.pend}</dd></div><div><dt>Emprestados</dt><dd>${s.fora}</dd></div></dl>
       ${s.pend ? `<div class="note warn"><span>${plural(s.pend, 'exemplar ainda não foi conferido e será registrado', 'exemplares ainda não foram conferidos e serão registrados')} como <b>Não conferido</b>.</span></div>` : '<div class="note ok"><b>Todos os exemplares foram conferidos.</b></div>'}
+      ${window.WMS ? WMS.avisosConcluir() : ''}
       <p class="small muted">Depois de concluída, a auditoria não pode mais ser alterada. O relatório fica no histórico.</p>
-      <div class="modal-actions"><button class="btn" data-act="close">Voltar</button><button class="btn primary" data-act="audFinishOk">Concluir e ver relatório</button></div>`);
+      <div class="modal-actions"><button class="btn" data-act="close">Voltar</button><button class="btn primary" data-act="audFinishOk" ${window.WMS && WMS.filaAud() ? 'disabled' : ''}>Concluir e ver relatório</button></div>`);
   },
-  audFinishOk() { const a = audAtual(); if (!a) return; run(async () => { await api('auditoria.concluir', { audId: a.id }); UI.audSheet = false; closeModal(); go('auditoriaRel', { id: a.id }); }); },
+  audFinishOk() { const a = audAtual(); if (!a) return; if (window.WMS && WMS.filaAud()) { toast('Ainda há leituras aguardando conexão. Espere o envio.', 'bad'); return; } run(async () => { await api('auditoria.concluir', { audId: a.id }); UI.audSheet = false; closeModal(); go('auditoriaRel', { id: a.id }); }); },
   audCancel() {
     openModal(`<h2>Cancelar auditoria?</h2><p class="muted">As conferências feitas até agora ficam no histórico como auditoria cancelada, sem relatório.</p>
       <div class="modal-actions"><button class="btn" data-act="close">Voltar</button><button class="btn danger" data-act="audCancelOk">Cancelar auditoria</button></div>`);
@@ -2130,6 +2287,10 @@ Object.assign(ACT, {
 Object.assign(FORM, {
   audCheck() {
     const a = audAtual(), inp = $('#aud-q'), v = inp.value; if (!a || !v.trim()) return;
+    if (window.WMS) { // livros e vãos, em qualquer ordem
+      run(async () => { const r = await WMS.audEntrada(v); UI.audFocus = true; render(); toast(r.msg, r.tipo === 'ok' ? 'ok' : 'bad'); });
+      return;
+    }
     const pc = parseCodigo(v);
     if (!pc) { toast('Digite o número da etiqueta (ex.: 23) ou o código completo.', 'bad'); return; }
     const i = a.itens.find(x => x.num === pc.num);
@@ -2149,6 +2310,138 @@ Object.assign(FORM, {
 });
 Object.assign(INP, { audQ(el) { UI.audQ = el.value; $('#aud-res').innerHTML = audListHTML(audAtual()); } });
 Object.assign(CHG, { audGen(el) { el.checked ? UI.audNovo.gens.add(el.dataset.s) : UI.audNovo.gens.delete(el.dataset.s); render(); } });
+
+/* ---- versão 2.6: WhatsApp (abre a conversa com a mensagem pronta; o operador confere e envia) ---- */
+function waNumero(u) {
+  const t = digits(menorResp(u) ? (u.respTelefone || u.telefone) : (u.telefone || u.respTelefone)); if (t.length < 10) return '';
+  return t.length <= 11 ? '55' + t : t;
+}
+function waMsg(tipo, u, titulo, data, dias) {
+  const nome = String((menorResp(u) ? u.respNome : u.nome) || '').split(' ')[0], de = menorResp(u) ? ` (${String(u.nome).split(' ')[0]})` : '';
+  const ini = `Olá, ${nome}! Aqui é da Biblioteca Luzes de Aruanda.`;
+  if (tipo === 'atraso') return `${ini} O livro "${titulo}"${de} venceu em ${fmtD(data)}${dias ? ` (${plural(dias, 'dia', 'dias')} de atraso)` : ''}. Pode devolver assim que possível? Se precisar de mais tempo, fale com a gente.`;
+  if (tipo === 'lembrete') return `${ini} Lembrete: o livro "${titulo}"${de} vence em ${fmtD(data)}. Se precisar, dá para renovar.`;
+  if (tipo === 'separado') return `${ini} O livro "${titulo}"${de} está separado para você até ${fmtD(data)}. É só passar na biblioteca para retirar.`;
+  return ini;
+}
+function waBtn(u, msg, rot) {
+  const n = u && waNumero(u); if (!n) return '';
+  return `<a class="btn sm wa-btn" href="https://wa.me/${n}?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener" title="Abrir o WhatsApp com a mensagem pronta">${ic('wa')} ${rot}</a>`;
+}
+function avisoSeparado(exId, nome) {
+  const ex = exem(exId) || {}, o = obra(ex.obraId) || {}, sol = (S.solicitacoes || []).find(x => x.exId === exId && x.status === 'pendente'), u = sol && user(sol.userId);
+  openModal(`<h2>Separe este livro</h2><div class="note warn"><b>${esc(o.titulo)} (${ex.codigo})</b><span>${esc(nome)} estava na lista de espera. O livro fica separado para essa pessoa${sol ? ` até ${fmtD(sol.expiraEm.slice(0, 10))}` : ''}: não volte para a estante.</span></div>
+    <p class="small muted">${u && u.email ? 'A pessoa já recebeu um e-mail. ' : ''}Se quiser, avise também pelo WhatsApp.</p>
+    <div class="modal-actions">${u && sol ? waBtn(u, waMsg('separado', u, o.titulo, sol.expiraEm.slice(0, 10)), 'Avisar pelo WhatsApp') : ''}<button class="btn primary" data-act="close">Entendi</button></div>`);
+}
+
+/* ---- versão 2.6: receber livros (devolução rápida pelo código) ---- */
+function rcAdd(txt) {
+  const R = UI.rc; txt = String(txt || '').trim(); if (!txt) return { ok: false, msg: 'Digite ou leia a etiqueta.' };
+  let ex = null; const isbn = digits(txt);
+  if (/^97[89]\d{10}$/.test(isbn)) { const o = obraPorIsbn(isbn); const cs = o ? S.exemplares.filter(e => e.obraId === o.id && activeLoans().some(l => l.exId === e.id && !l.pendente) && !R.itens.some(i => i.exId === e.id)) : []; if (cs.length > 1) return { ok: false, msg: `${o.titulo}: ${cs.length} exemplares emprestados. Leia a etiqueta.` }; ex = cs[0]; if (!ex) return { ok: false, msg: o ? `${o.titulo}: nenhum exemplar emprestado.` : `O ISBN ${isbn} não está no catálogo.` }; }
+  else { const pc = parseCodigo(txt); if (!pc) return { ok: false, msg: 'Digite o número da etiqueta (ex.: 42).' }; ex = exByNum(pc.num); if (!ex) return { ok: false, msg: `Nenhum exemplar com o número ${fmtNum(pc.num)}.` }; }
+  if (R.itens.some(i => i.exId === ex.id)) return { ok: false, msg: `${ex.codigo} já está na lista.` };
+  const l = activeLoans().find(x => x.exId === ex.id);
+  if (!l) return { ok: false, msg: `${ex.codigo} não está emprestado (${ex.status.toLowerCase()}).` };
+  if (l.pendente) return { ok: false, msg: `${ex.codigo}: o empréstimo ainda aguarda o protocolo assinado. Anexe ou cancele o protocolo.` };
+  R.itens.push({ exId: ex.id, loanId: l.id, estado: ex.estado && ex.estado !== 'Danificado' ? ex.estado : 'Bom', cond: 'ok', st: '' });
+  const st = loanSt(l);
+  return { ok: true, msg: `${ex.codigo} · ${obra(ex.obraId).titulo} · ${user(l.userId).nome}${st.code === 'atrasado' ? ` · ${st.note}` : ''}` };
+}
+VIEWS.receber = {
+  render() {
+    const R = UI.rc = UI.rc || { itens: [], msg: '' }, pend = R.itens.filter(i => !i.st);
+    const linha = (i, k) => {
+      const ex = exem(i.exId), o = obra(ex.obraId), l = S.emprestimos.find(x => x.id === i.loanId), u = user(l.userId), st = loanSt(l);
+      if (i.st === 'ok') { const sol = (S.solicitacoes || []).find(x => x.exId === ex.id && x.status === 'pendente');
+        return `<li class="rc-item feito"><div class="rc-top"><span class="td-t"><b>${esc(o.titulo)}</b><span class="small muted"><span class="mono">${ex.codigo}</span> · ${esc(u.nome)}</span></span>${pill('Devolvido', 'ok')}</div>
+          <span class="rc-dest">${i.sep ? `${ic('hourglass')} Separe para ${esc(i.sep)} (lista de espera) ${sol ? waBtn(user(sol.userId), waMsg('separado', user(sol.userId), o.titulo, sol.expiraEm.slice(0, 10)), 'Avisar') : ''}` : ex.status === 'Disponível' ? `${ic('pin')} Guardar em <b class="mono">${esc(ex.local || 'sem endereço')}</b>` : `Vai para: ${esc(ex.status.toLowerCase())}`}</span></li>`; }
+      return `<li class="rc-item ${st.code === 'atrasado' ? 'late' : ''}"><div class="rc-top"><span class="td-t"><b>${esc(o.titulo)}</b><span class="small muted"><span class="mono">${ex.codigo}</span> · ${esc(u.nome)} · ${pill(st.label, st.cls)} ${st.note}</span>${l.estadoRetirada ? `<span class="small muted">Na retirada: ${esc(l.estadoRetirada)}</span>` : ''}${i.st === 'erro' ? `<span class="small" style="color:var(--bad)">${esc(i.erro)}</span>` : ''}</span>
+        <button class="icon-btn" data-act="rcDel" data-k="${k}" aria-label="Tirar da lista">${ic('x')}</button></div>
+        <div class="inline wrap"><span class="seg sm" role="group" aria-label="Estado físico">${['Bom', 'Desgastado', 'Danificado'].map(e => `<button type="button" data-act="rcEst" data-k="${k}" data-e="${e}" aria-pressed="${i.estado === e}">${e}</button>`).join('')}</span>
+          <label class="check small"><input type="checkbox" data-ch="rcManut" data-k="${k}" ${i.cond === 'manutencao' ? 'checked' : ''}> Mandar para manutenção</label>
+          <button type="button" class="btn sm ghost" data-act="devolver" data-id="${l.id}">Avaria ou outra data…</button></div></li>`;
+    };
+    return `<div class="page-head"><div><h1>Receber livros</h1><p class="sub">Leia ou digite a etiqueta de cada livro devolvido. O sistema acha o empréstimo; confira o estado e registre todos de uma vez.</p></div>
+      <button class="btn" data-act="go" data-v="emprestados" data-f="ativos">${ic('list')} Livros emprestados</button></div>
+      <section class="panel"><form data-form="rcAdd" class="field"><label for="rc-q">Etiqueta ou ISBN</label><div class="inline"><input id="rc-q" class="mono" placeholder="Ex.: 42 · Enter para incluir" autocomplete="off" autocapitalize="characters"><button class="btn" aria-label="Incluir">${ic('plus')}</button>${window.WMS ? `<button type="button" class="btn" data-act="rcCam" aria-label="Ler com a câmera">${ic('scan')}</button>` : ''}</div></form>
+        ${R.msg ? `<div class="note bad"><span>${esc(R.msg)}</span></div>` : ''}
+        ${R.itens.length ? `<ul class="rc-lista">${R.itens.map(linha).join('')}</ul>` : '<p class="small muted">Nenhum livro lido ainda.</p>'}
+        ${pend.length ? `<button class="btn primary lg" data-act="rcOk" style="margin-top:12px">${ic('check')} Registrar ${plural(pend.length, 'devolução', 'devoluções')}</button>` : R.itens.length ? `<button class="btn" data-act="rcNovo" style="margin-top:12px">Receber outros livros</button>` : ''}</section>`;
+  },
+  after() { const i = $('#rc-q'); if (i && window.innerWidth > 900) i.focus(); }
+};
+
+/* ---- versão 2.6: lista de espera (na tela da obra) ---- */
+function esperaPainel(o) {
+  const l = (S.esperas || []).filter(w => w.obraId === o.id && ['aguardando', 'separado'].includes(w.status)).sort((a, b) => (a.status === 'separado' ? 0 : 1) - (b.status === 'separado' ? 0 : 1) || String(a.criadaEm).localeCompare(String(b.criadaEm)));
+  const exs = S.exemplares.filter(e => e.obraId === o.id && e.status !== 'Baixado'), disp = exs.some(e => e.status === 'Disponível');
+  if (!l.length && (disp || !exs.length)) return '';
+  let pos = 0;
+  return `<section class="panel"><div class="panel-head"><h2>Lista de espera${l.length ? ` (${l.length})` : ''}</h2>${disp ? '' : `<button class="btn sm" data-act="espAdd" data-obra="${o.id}">${ic('plus')} Incluir pessoa</button>`}</div>
+    ${l.length ? `<ul class="esp-lista">${l.map(w => { const u = user(w.userId) || {}, sol = w.solId && (S.solicitacoes || []).find(x => x.id === w.solId); if (w.status === 'aguardando') pos++;
+      return `<li class="td-i ${w.status === 'separado' ? 'warn' : ''}"><span class="td-ic">${w.status === 'separado' ? ic('hourglass') : `<b>${pos}º</b>`}</span><span class="td-t"><b>${esc(u.nome || '')}</b><span class="small muted">${w.status === 'separado' && sol ? `separado até ${fmtD(sol.expiraEm.slice(0, 10))}` : `desde ${fmtD(String(w.criadaEm).slice(0, 10))}`} · ${w.origem === 'portal' ? 'pelo portal' : 'no balcão'}</span></span>
+        <span class="td-a">${w.status === 'separado' && sol ? waBtn(u, waMsg('separado', u, o.titulo, sol.expiraEm.slice(0, 10)), 'Avisar') : ''}<button class="btn sm ghost" data-act="espSair" data-id="${w.id}">Tirar</button></span></li>`; }).join('')}</ul>`
+      : '<p class="small muted">Todos os exemplares estão emprestados ou separados. Inclua quem quer o livro: quando um voltar, ele fica separado para o primeiro da fila e a pessoa recebe um e-mail.</p>'}</section>`;
+}
+
+// versão 2.6: busca e atalhos do Início
+Object.assign(INP, { inBusca(el) { UI.inQ = el.value; const r = $('#in-res'); if (r) r.innerHTML = inicioBuscaRes(el.value); } });
+Object.assign(FORM, { inBusca() { const b = $('#in-res .bs-i'); if (b) b.click(); } });
+Object.assign(ACT, {
+  inTodas() { UI.inTodas = !UI.inTodas; render(); },
+  inLer() {
+    WMS.lerUm(r => {
+      if (r.tipo === 'ex') go('obra', { id: r.ex.obraId });
+      else if (r.tipo === 'end') { UI.est = UI.est || { q: '', sel: new Set() }; UI.est.hi = new Set([r.en.id]); go('estantes'); }
+    });
+  },
+  inIncompletos() {
+    const l = S.obras.filter(o => WMS.pendencias(o).length).sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR')), exDe = o => S.exemplares.find(e => e.obraId === o.id && e.status !== 'Baixado');
+    openModal(`<h2>Cadastro incompleto</h2><p class="small muted">${plural(l.length, 'obra', 'obras')} sem capa ou sem algum dado.</p>
+      <ul class="td-lista" style="max-height:60vh;overflow:auto">${l.slice(0, 200).map(o => { const ex = exDe(o); return `<li class="td-i"><span class="td-t"><b>${esc(o.titulo)}</b><span class="small muted">Falta: ${WMS.pendencias(o).join(', ')}${ex ? ` · ${esc(ex.local || '')}` : ''}</span></span><span class="td-a">${ex ? `<button class="btn sm primary" data-act="wmsAjustar" data-id="${ex.id}">Ajustar</button>` : ''}</span></li>`; }).join('')}</ul>
+      <div class="modal-actions"><button class="btn" data-act="close">Fechar</button></div>`);
+  },
+});
+
+Object.assign(ACT, {
+  rcDel(t) { UI.rc.itens.splice(+t.dataset.k, 1); render(); },
+  rcEst(t) { const i = UI.rc.itens[+t.dataset.k]; if (!i) return; i.estado = t.dataset.e; if (i.estado === 'Danificado') i.cond = 'manutencao'; render(); },
+  rcNovo() { UI.rc = { itens: [], msg: '' }; render(); },
+  rcCam() { WMS.leitorLivre({ titulo: 'Receber livros', placeholder: 'Nº da etiqueta ou ISBN', dica: 'Leia a etiqueta de cada livro devolvido. Toque em Concluir no fim para conferir e registrar.', pronto: 'Leia a etiqueta do livro.',
+    painel: () => `<p class="small"><b>${plural(UI.rc.itens.filter(i => !i.st).length, 'livro', 'livros')}</b> para registrar.</p>`,
+    onRead(txt) { const r = rcAdd(txt); return { tipo: r.ok ? 'ok' : 'bad', msg: r.msg }; }, fim() { closeModal(); UI.rc.msg = ''; render(); } }); },
+  rcOk() {
+    const R = UI.rc, l = R.itens.filter(i => !i.st); if (!l.length) return;
+    run(async () => {
+      for (const i of l) {
+        try { const r = await api('emprestimo.devolver', { loanId: i.loanId, dataDev: TODAY(), condicao: i.cond, obs: '', estado: i.estado, estadoObs: '' }, { msg: `Registrando ${(exem(i.exId) || {}).codigo}…` }); i.st = 'ok'; i.sep = r && r.separadoPara || ''; }
+        catch (e) { i.st = 'erro'; i.erro = e.message; }
+      }
+      R.itens.forEach(i => { if (i.st === 'erro') i.st = ''; });
+      render(); const ok = l.filter(i => i.st === 'ok').length, sep = l.filter(i => i.sep).length;
+      toast(`${plural(ok, 'devolução registrada', 'devoluções registradas')}${sep ? ` · ${plural(sep, 'livro vai', 'livros vão')} para a lista de espera` : ''}`, ok === l.length ? 'ok' : 'bad');
+    });
+  },
+  espAdd(t) {
+    UI.espNovo = { obraId: t.dataset.obra, q: '', res: [] };
+    openModal(`<h2>Incluir na lista de espera</h2><p class="small muted">${esc((obra(t.dataset.obra) || {}).titulo || '')}</p>
+      <form data-form="espBusca" class="field"><label for="esp-q">CPF, matrícula ou nome</label><div class="inline"><input id="esp-q" autocomplete="off" placeholder="CPF, matrícula ou nome"><button class="btn">${ic('search')}</button></div></form><div id="esp-res"></div>
+      <div class="modal-actions"><button class="btn" data-act="close">Cancelar</button></div>`);
+  },
+  espEscolhe(t) { const N = UI.espNovo; run(async () => { const r = await api('espera.entrar', { userId: t.dataset.id, obraId: N.obraId }, { msg: 'Incluindo…' }); closeModal(); render(); toast(`${(user(t.dataset.id) || {}).nome} entrou na lista (${r.posicao}º)`); }); },
+  espSair(t) { run(async () => { await api('espera.sair', { id: t.dataset.id }); render(); toast('Retirado da lista de espera'); }); },
+});
+Object.assign(FORM, {
+  rcAdd() { const R = UI.rc, i = $('#rc-q'), r = rcAdd(i.value); R.msg = r.ok ? '' : r.msg; render(); if (!r.ok) { const j = $('#rc-q'); if (j) { j.value = i.value; j.select(); } } },
+  espBusca() {
+    const v = $('#esp-q').value.trim(), d = digits(v), nq = norm(v);
+    const l = /[a-zà-ú]/i.test(v) ? S.usuarios.filter(u => nq.length >= 3 && norm(u.nome).includes(nq)) : d.length === 11 ? usersByCPF(d) : d.length ? S.usuarios.filter(u => u.assocId && u.matricula === +d) : [];
+    $('#esp-res').innerHTML = l.length ? `<ul class="esp-lista">${l.slice(0, 8).map(u => `<li class="td-i"><span class="td-t"><b>${esc(u.nome)}</b><span class="small muted">${esc(u.status)}</span></span><span class="td-a"><button class="btn sm primary" data-act="espEscolhe" data-id="${u.id}" ${u.status !== 'Ativo' ? 'disabled' : ''}>Incluir</button></span></li>`).join('')}</ul>` : '<p class="small muted">Ninguém encontrado.</p>';
+  },
+});
+Object.assign(CHG, { rcManut(el) { const i = UI.rc.itens[+el.dataset.k]; if (i) i.cond = el.checked ? 'manutencao' : 'ok'; } });
 
 /* ============ Início ============ */
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => { });
@@ -2240,13 +2533,13 @@ VIEWS.pedidos = {
   render() {
     const pend = solPend().sort((a, b) => a.criadaEm.localeCompare(b.criadaEm)), hist = (S.solicitacoes || []).filter(x => x.status !== 'pendente').sort((a, b) => b.criadaEm.localeCompare(a.criadaEm)).slice(0, 30);
     const linha = x => { const u = user(x.userId) || {}, ex = exem(x.exId) || {}, o = obra(x.obraId) || {};
-      return `<tr><td class="lead"><div class="t">${esc(o.titulo || '')}</div><div class="s">${esc(ex.codigo || '')} · ${esc(ex.local || '')}</div></td><td data-label="Leitor">${esc(u.nome || '')}</td>
+      return `<tr><td class="lead"><div class="t">${esc(o.titulo || '')}</div><div class="s">${esc(ex.codigo || '')} · ${esc(ex.local || '')}</div></td><td data-label="Leitor">${esc(u.nome || '')}${x.esperaId ? '<div class="s">da lista de espera</div>' : ''}</td>
         <td data-label="Pedido" class="num">${fmtStamp(x.criadaEm)}${x.status === 'pendente' ? `<div class="s">separado até ${fmtD(x.expiraEm.slice(0, 10))}</div>` : ''}</td>
         <td data-label="Situação">${pill(x.status, SOL_CLS[x.status])}${x.motivo ? `<div class="s">${esc(x.motivo)}</div>` : ''}</td>
-        <td class="actions">${x.status === 'pendente' ? `<button class="btn sm primary" data-act="solConfirmar" data-id="${x.id}">Confirmar</button><button class="btn sm" data-act="solRecusar" data-id="${x.id}">Recusar</button>` : x.loanId ? `<button class="btn sm ghost" data-act="go" data-v="emprestados" data-f="todos">Ver empréstimo</button>` : ''}</td></tr>`; };
+        <td class="actions">${x.status === 'pendente' ? `${waBtn(u, waMsg('separado', u, o.titulo, x.expiraEm.slice(0, 10)), 'Avisar')}<button class="btn sm primary" data-act="solConfirmar" data-id="${x.id}">Confirmar</button><button class="btn sm" data-act="solRecusar" data-id="${x.id}">Recusar</button>` : x.loanId ? `<button class="btn sm ghost" data-act="go" data-v="emprestados" data-f="todos">Ver empréstimo</button>` : ''}</td></tr>`; };
     const tab = (l, vazio) => l.length ? `<div class="table-wrap cards"><table><thead><tr><th>Livro</th><th>Leitor</th><th>Pedido</th><th>Situação</th><th><span class="sr">Ações</span></th></tr></thead><tbody>${l.map(linha).join('')}</tbody></table></div>` : `<div class="table-wrap"><div class="empty">${vazio}</div></div>`;
     return `<div class="page-head"><div><h1>Pedidos do portal</h1><p class="sub">Livros pedidos pelos leitores no portal. Confirmar gera o empréstimo com o protocolo para assinar; recusar devolve o livro à estante e avisa o leitor por e-mail.</p></div></div>
-      ${tab(pend, 'Nenhum pedido aguardando.')}<h2 class="small muted" style="margin:18px 0 6px">Últimos respondidos</h2>${tab(hist, 'Nenhum pedido respondido ainda.')}`;
+      ${pend.length && window.WMS ? WMS.separacaoPainel(pend) : ''}${tab(pend, 'Nenhum pedido aguardando.')}<h2 class="small muted" style="margin:18px 0 6px">Últimos respondidos</h2>${tab(hist, 'Nenhum pedido respondido ainda.')}`;
   }
 };
 Object.assign(ACT, {
@@ -2544,13 +2837,17 @@ async function buscarCapas({ isbn, titulo, autor }) {
   const key = CFG.GOOGLE_BOOKS_KEY ? '&key=' + encodeURIComponent(CFG.GOOGLE_BOOKS_KEY) : '';
   const gb = async q => { const r = await fetch('https://www.googleapis.com/books/v1/volumes?maxResults=6&q=' + encodeURIComponent(q) + key); if (!r.ok) return []; return ((await r.json()).items || []).map(it => gbCapa(((it.volumeInfo || {}).imageLinks || {}).thumbnail)).filter(Boolean); };
   const ol = async q => { const r = await fetch('https://openlibrary.org/search.json?limit=6&fields=cover_i&' + q); if (!r.ok) return []; return ((await r.json()).docs || []).filter(d => d.cover_i).map(d => `https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg`); };
-  const t = [];
+  const t = [], nIsbn = i.length >= 10 ? 2 : 0, doIsbn = new Set();
   if (i.length >= 10) { t.push(gb('isbn:' + i)); t.push(Promise.resolve([`https://covers.openlibrary.org/b/isbn/${i}-M.jpg?default=false`])); }
   if (titulo) { t.push(gb(`intitle:${titulo}${a1 ? ' inauthor:' + a1 : ''}`)); t.push(ol('title=' + encodeURIComponent(titulo) + (a1 ? '&author=' + encodeURIComponent(a1) : ''))); }
-  (await Promise.allSettled(t)).forEach(r => { if (r.status === 'fulfilled') r.value.forEach(add); });
-  // confere se a imagem existe de verdade (sem capa a Open Library responde 404)
-  const ok = await Promise.all(out.slice(0, 10).map(u => new Promise(res => { const im = new Image(); im.onload = () => res(im.naturalWidth > 40 && im.naturalHeight > 60 ? u : ''); im.onerror = () => res(''); setTimeout(() => res(''), 8000); im.src = u; })));
-  return ok.filter(Boolean).slice(0, 8);
+  (await Promise.allSettled(t.map(x => comPrazo(x, 9000)))).forEach((r, k) => { if (r.status === 'fulfilled') r.value.forEach(u => { add(u); if (k < nIsbn && u) doIsbn.add(u); }); });
+  // confere se a imagem existe de verdade (sem capa a Open Library responde 404) e mede o tamanho.
+  // versão 2.6: as capas achadas pelo ISBN vêm primeiro e, entre elas, a de maior resolução (a "melhor capa")
+  const med = await Promise.all(out.slice(0, 12).map((u, k) => new Promise(res => { const im = new Image(); const fim = v => res(v); im.onload = () => fim(im.naturalWidth > 40 && im.naturalHeight > 60 ? { u, k, a: im.naturalWidth * im.naturalHeight } : null); im.onerror = () => fim(null); setTimeout(() => fim(null), 8000); im.src = u; })));
+  const ok = med.filter(Boolean);
+  ok.sort((x, y) => (doIsbn.has(y.u) - doIsbn.has(x.u)) || (y.a - x.a) || (x.k - y.k));
+  buscarCapas.isbn = doIsbn;
+  return ok.map(x => x.u).slice(0, 8);
 }
 const capasGrade = (l, act, extra = '') => l.length ? `<div class="capas-grade">${l.map(u => `<button type="button" class="capa-op" data-act="${act}" data-url="${esc(u)}" ${extra} aria-pressed="false" aria-label="Usar esta capa"><img src="${esc(u)}" alt="" loading="lazy"></button>`).join('')}</div>`
   : '<p class="small muted" style="margin:6px 0 0">Nenhuma capa encontrada na internet.</p>';
@@ -2599,7 +2896,11 @@ Object.assign(ACT, {
     const isbn = $('#f-semisbn') && $('#f-semisbn').checked ? '' : ($('#f-isbn').value || ''), titulo = $('#f-titulo').value.trim(), autor = $('#f-autor').value.trim();
     if (!titulo && digits(isbn).length < 10) { toast('Preencha o ISBN ou o título primeiro.', 'bad'); return; }
     $('#ob-capas').innerHTML = '<p class="small muted" style="margin:6px 0 0">Procurando capas na internet…</p>';
-    buscarCapas({ isbn, titulo, autor }).then(l => { const b = $('#ob-capas'); if (b) { b.innerHTML = capasGrade(l, 'obCapaUsar'); marcaCapa('#ob-capas', UI.obCapa); } });
+    buscarCapas({ isbn, titulo, autor }).then(l => {
+      const b = $('#ob-capas'); if (!b) return;
+      const auto = !UI.obCapa && l.length && buscarCapas.isbn && buscarCapas.isbn.has(l[0]); if (auto) { UI.obCapa = l[0]; capaPrev('#ob-capa-prev', UI.obCapa, 'book'); }
+      b.innerHTML = (auto ? '<p class="small muted" style="margin:6px 0 4px">Escolhi a capa de maior resolução achada pelo ISBN. Toque em outra para trocar.</p>' : '') + capasGrade(l, 'obCapaUsar'); marcaCapa('#ob-capas', UI.obCapa);
+    });
   },
   obCapaUsar(t) { UI.obCapa = t.dataset.url; capaPrev('#ob-capa-prev', UI.obCapa, 'book'); marcaCapa('#ob-capas', UI.obCapa); },
   obCapaTirar() { UI.obCapa = ''; capaPrev('#ob-capa-prev', '', 'book'); marcaCapa('#ob-capas', ''); },
@@ -2639,6 +2940,28 @@ Object.assign(ACT, {
   },
 });
 Object.assign(CHG, {
+  // versão 2.6: foto da capa/ficha → Gemini sugere os dados (só completa campos vazios)
+  obFotoLer(el) {
+    const fs = [...el.files].slice(0, 2); el.value = ''; if (!fs.length) return;
+    const nota = (h, cls = 'info') => { const n = $('#gb-note'); if (n) n.innerHTML = `<div class="note ${cls}"><span>${h}</span></div>`; };
+    nota(`O Gemini está lendo ${fs.length > 1 ? 'as fotos' : 'a foto'}… Pode continuar preenchendo; a sugestão só completa os campos vazios.`);
+    const reduz = f => new Promise((ok, err) => { const u = URL.createObjectURL(f), im = new Image(); im.onload = () => { const k = Math.min(1, 1600 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'); c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', 0.82).split(',')[1]); }; im.onerror = () => { URL.revokeObjectURL(u); err(new Error('Não consegui abrir a foto.')); }; im.src = u; });
+    const fim = new Promise((_, rej) => setTimeout(() => rej(new Error('O Gemini demorou mais de 60 segundos (o plano gratuito às vezes fica lento).')), 60000));
+    Promise.all(fs.map(reduz)).then(ds => Promise.race([api('obra.lerFoto', { imagens: ds.map(data => ({ mime: 'image/jpeg', data })) }, { silent: true }), fim])).then(async g => {
+      if (!$('#f-titulo')) return;
+      const feitos = [], pre = (sel, v, rot) => { const el2 = $(sel); if (el2 && !el2.disabled && v && !el2.value.trim()) { el2.value = v; feitos.push(rot); } };
+      pre('#f-titulo', g.titulo, 'título'); pre('#f-autor', g.autor, 'autor'); pre('#f-editora', g.editora, 'editora'); pre('#f-ano', g.ano, 'ano'); pre('#f-edicao', g.edicao, 'edição');
+      if (g.idioma && $('#f-idioma') && (!$('#f-idioma').value.trim() || $('#f-idioma').value === 'Português' && feitos.length === 0)) { $('#f-idioma').value = g.idioma; }
+      if (g.genero && $('#f-genero') && !$('#f-genero').value) { $('#f-genero').value = g.genero; CHG.obraGen && CHG.obraGen($('#f-genero')); feitos.push('gênero'); }
+      let extra = '';
+      if (g.isbn && $('#f-isbn') && !$('#f-isbn').disabled && !digits($('#f-isbn').value)) {
+        $('#f-isbn').value = g.isbn; feitos.push('ISBN');
+        try { const r = (await buscarIsbn(g.isbn)).res; if (r) { pre('#f-titulo', r.titulo, 'título'); pre('#f-autor', r.autor, 'autor'); pre('#f-editora', r.editora, 'editora'); pre('#f-ano', r.ano, 'ano'); extra = ` Com o ISBN, também consultei ${esc(r.fontes.join(' + '))}.`; } } catch (e) { }
+        if (!UI.obCapa && $('#ob-capas')) ACT.obCapaBuscar();
+      }
+      nota(feitos.length ? `<b>O Gemini preencheu: ${[...new Set(feitos)].join(', ')}.</b> Revise antes de salvar; ele pode errar letras.${extra}` : 'O Gemini não trouxe nada novo: os campos já estavam preenchidos ou a foto não estava legível.', feitos.length ? 'ok' : 'warn');
+    }).catch(e => nota(`${esc(e.message)} Tente uma foto mais nítida e bem iluminada, ou preencha à mão.`, 'warn'));
+  },
   obCapaFoto(el) { const f = el.files[0]; el.value = ''; if (!f) return; run(async () => { const blob = await recortarCapa(f); if (!blob) return; UI.obCapa = await capaReduzida(blob, 300, 20000); capaPrev('#ob-capa-prev', UI.obCapa, 'book'); marcaCapa('#ob-capas', ''); toast('Capa pronta. Salve a obra para gravar.'); }); },
   cfMarca(el) { const c = UI.cf[el.dataset.id]; if (c) el.closest('.cf-row').querySelectorAll('.capa-op').forEach(b => b.setAttribute('aria-pressed', el.checked && b.dataset.url === c.esc)); },
 });
