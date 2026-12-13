@@ -658,9 +658,10 @@ function exSummary(oid) {
   if (c('Em manutenção')) parts.push(`${c('Em manutenção')} em manutenção`);
   return { total: ex.length, txt: parts.join(' · ') || 'nenhum exemplar ativo', disp: c('Disponível') };
 }
-function catalogResults() {
+// versão 2.6.1: o mesmo filtro do catálogo (gênero e busca) vale para buscar e fotografar as capas que faltam
+function catalogFiltro() {
   const q = P.q || '', nq = norm(q), hq = q.toUpperCase().replace(/[^0-9A-Z]/g, '').replace(/^LIV/, '');
-  let list = S.obras.filter(o => {
+  return o => {
     if (P.cat && o.genero !== P.cat) return false;
     if (!nq) return true;
     if (norm(`${o.titulo} ${o.autor} ${o.editora} ${generoNome(o.genero)}`).includes(nq)) return true;
@@ -668,7 +669,11 @@ function catalogResults() {
     const pc = parseCodigo(q);
     if (hq && S.exemplares.some(e => e.obraId === o.id && ((pc && e.num === pc.num) || (hq.length >= 3 && codeCompact(e.codigo).includes(hq))))) return true;
     return false;
-  }).sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR'));
+  };
+}
+function catalogResults() {
+  const q = P.q || '';
+  const list = S.obras.filter(catalogFiltro()).sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR'));
   if (!list.length) return `<div class="table-wrap"><div class="empty">Nenhuma obra encontrada para "${esc(q)}". <button class="btn sm" data-act="go" data-v="obraForm">Cadastrar nova obra</button></div></div>`;
   // versão 2.4: lista em cartões compactos (capa, gênero, disponibilidade e endereço), carregada em partes
   const max = UI.catMax || 60, mostra = list.slice(0, max);
@@ -2923,8 +2928,9 @@ Object.assign(ACT, {
   digCapaUsar(t) { UI.dig.capa = t.dataset.url; capaPrev('#dg-capa-prev', UI.dig.capa, 'tablet'); marcaCapa('#dg-capas', UI.dig.capa); },
   digCapaPdf() { if (!UI.dig.capaPdf) return; UI.dig.capa = UI.dig.capaPdf; capaPrev('#dg-capa-prev', UI.dig.capa, 'tablet'); marcaCapa('#dg-capas', ''); },
   capasFaltam() {
-    const l = S.obras.filter(o => !o.capa).sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR')).slice(0, 60); UI.cf = {};
-    openModal(`<h2>Buscar capas que faltam</h2><p class="small">Procurando na internet as capas de ${plural(l.length, 'obra sem capa', 'obras sem capa')}${S.obras.filter(o => !o.capa).length > 60 ? ' (60 por vez)' : ''}. Confira cada uma: marque as certas e, se precisar, clique em outra opção.</p>
+    const f = catalogFiltro(), todas = S.obras.filter(o => !o.capa && f(o)), l = todas.sort((a, b) => a.titulo.localeCompare(b.titulo, 'pt-BR')).slice(0, 60); UI.cf = {};
+    if (!l.length) { toast(P.cat || P.q ? 'Nenhuma obra sem capa com este filtro.' : 'Todas as obras já têm capa.'); return; }
+    openModal(`<h2>Buscar capas que faltam</h2><p class="small">Procurando na internet as capas de ${plural(l.length, 'obra sem capa', 'obras sem capa')}${P.cat ? ` de ${esc(generoNome(P.cat))}` : ''}${P.q ? ` com "${esc(P.q)}"` : ''}${todas.length > 60 ? ' (60 por vez)' : ''}. Confira cada uma: marque as certas e, se precisar, clique em outra opção.</p>
       <p class="small muted" id="cf-prog">Procurando… 0 de ${l.length}</p><div id="cf-res" class="cf-lista"></div>
       <div class="modal-actions"><button class="btn" data-act="close">Fechar</button><button class="btn primary" data-act="capasSalvar" id="cf-salvar" disabled>Salvar as marcadas</button></div>`);
     let i = 0, feitos = 0; const um = async () => { while (i < l.length) { const o = l[i++]; if (!$('#cf-res')) return; let lista = []; try { lista = await buscarCapas({ isbn: o.semIsbn ? '' : o.isbn, titulo: o.titulo, autor: o.autor }); } catch (e) { }
@@ -3250,7 +3256,8 @@ const filaMostrar = () => { $('#modal-root .modal').innerHTML = filaCapasHTML();
 Object.assign(ACT, {
   filaCapas() {
     const loc = id => (S.exemplares.find(e => e.obraId === id && e.status !== 'Baixado') || {}).local || '~';
-    UI.filaCapas = { i: 0, feitas: 0, lista: S.obras.filter(o => !o.capa).sort((a, b) => loc(a.id).localeCompare(loc(b.id), 'pt-BR') || a.titulo.localeCompare(b.titulo, 'pt-BR')) };
+    const f = catalogFiltro();
+    UI.filaCapas = { i: 0, feitas: 0, lista: S.obras.filter(o => !o.capa && f(o)).sort((a, b) => loc(a.id).localeCompare(loc(b.id), 'pt-BR') || a.titulo.localeCompare(b.titulo, 'pt-BR')) };
     openModal(filaCapasHTML());
   },
   filaPular() { UI.filaCapas.i++; filaMostrar(); },
