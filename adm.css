@@ -316,3 +316,7 @@ body.adm h1,body.adm h2,body.adm h3{font-family:var(--f-display);letter-spacing:
 .resp-box legend{font-weight:700;padding:0 6px}
 .resp-box .fields{margin-top:4px}
 .note .btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
+
+/* Versão 2.5.1 — editar módulo */
+.adm .est-mod header .est-edit{margin-left:auto;padding:4px 6px;min-height:0;height:28px}
+.adm .est-mod header .est-edit svg{width:16px;height:16px}

@@ -49,7 +49,7 @@
   function moduloHtml(es, opt = {}) {
     const vs = vaosDe(es), ens = enderecos().filter(x => x.estanteId === es.id), n = ens.reduce((s, en) => s + exNo(en.id).length, 0), c = ens.reduce((s, en) => s + cap(en), 0);
     const linhas = []; for (let lv = es.niveis; lv >= 1; lv--) linhas.push(`<div class="est-nivel"><span class="est-lv">${lv}</span>${vs.map(v => vaoHtml(enderDe(es.id, lv, v), opt)).join('')}</div>`);
-    return `<section class="est-mod ${opt.on ? 'on' : ''}" data-mod="${es.id}" style="--vaos:${vs.length}"><header><b>${esc(es.nome)}</b><span class="small muted">${n}/${c} · ${c ? Math.round(n * 100 / c) : 0}%</span></header><div class="est-grade">${linhas.join('')}</div><footer class="small muted">chão</footer></section>`;
+    return `<section class="est-mod ${opt.on ? 'on' : ''}" data-mod="${es.id}" style="--vaos:${vs.length}"><header><b>${esc(es.nome)}</b><span class="small muted">${n}/${c} · ${c ? Math.round(n * 100 / c) : 0}%</span>${isAdmin() && !opt.act ? `<button class="btn sm ghost est-edit" data-act="estEditar" data-id="${es.id}" aria-label="Editar ${esc(es.nome)}" title="Editar módulo">${ic('edit')}</button>` : ''}</header><div class="est-grade">${linhas.join('')}</div><footer class="small muted">chão</footer></section>`;
   }
   function busca(q) {
     const t = norm(q); if (!t || t.length < 2) return [];
@@ -175,10 +175,43 @@
       const n = estantes().length + 1;
       openModal(`<h2>Novo módulo</h2><p class="muted">O app cria os endereços de cada vão. Exemplo: módulo ${n}, prateleira 3, vão esquerdo vira <span class="mono">M${n}-3-E</span>.</p>
         <div class="fields"><div class="field"><label for="m-mnome">Nome</label><input id="m-mnome" value="Módulo ${n}"></div>
-        <div class="field"><label for="m-mniv">Prateleiras (altura)</label><input id="m-mniv" type="number" min="1" max="20" value="8"></div>
+        <div class="field"><label for="m-mniv">Prateleiras (altura)</label><input id="m-mniv" type="number" min="1" max="20" value="7"></div>
         <div class="field"><label for="m-mvao">Vãos por prateleira</label><select id="m-mvao"><option value="1">1 (sem divisão)</option><option value="2" selected>2 (esquerdo e direito)</option><option value="3">3 (esquerdo, central e direito)</option></select></div>
         <div class="field"><label for="m-mcap">Capacidade por vão (livros)</label><input id="m-mcap" type="number" min="1" max="200" value="30"></div></div>
         <div class="modal-actions"><button class="btn" data-act="close">Cancelar</button><button class="btn primary" data-act="estNovoOk">Criar módulo</button></div>`);
+    },
+    // versão 2.5.1: editar (nome e prateleiras) e excluir módulo vazio
+    estEditar(t) {
+      const es = (S.estantes || []).find(x => x.id === t.dataset.id); if (!es) return;
+      const ens = enderecos().filter(x => x.estanteId === es.id), n = ens.reduce((s2, en) => s2 + exNo(en.id).length, 0);
+      openModal(`<h2>Editar ${esc(es.nome)}</h2>
+        <div class="fields"><div class="field"><label for="m-enome">Nome</label><input id="m-enome" maxlength="60" value="${esc(es.nome)}"></div>
+        <div class="field"><label for="m-eniv">Prateleiras (altura)</label><input id="m-eniv" type="number" min="1" max="20" value="${es.niveis}"></div></div>
+        <p class="small muted">Ao diminuir, os vãos das prateleiras de cima são apagados (só se estiverem vazios). Ao aumentar, os vãos novos são criados com a capacidade do módulo. Os vãos por prateleira (${vaosDe(es).length}) não mudam.</p>
+        <div class="modal-actions"><button class="btn danger" data-act="estExcluir" data-id="${es.id}" ${n ? `disabled title="Tem ${n} livros"` : ''}>Excluir módulo</button><span style="flex:1"></span><button class="btn" data-act="close">Cancelar</button><button class="btn primary" data-act="estEditarOk" data-id="${es.id}">Salvar</button></div>
+        ${n ? `<p class="small muted">Para excluir, o módulo precisa estar vazio (hoje tem ${plural(n, 'livro', 'livros')}).</p>` : ''}`);
+    },
+    estEditarOk(t) {
+      const nome = $('#m-enome').value.trim(), niveis = parseInt($('#m-eniv').value);
+      if (!nome || !(niveis >= 1 && niveis <= 20)) { toast('Confira o nome e as prateleiras (1 a 20).', 'bad'); return; }
+      run(async () => {
+        const r = await api('estante.editar', { id: t.dataset.id, nome, niveis }, { msg: 'Salvando o módulo…' });
+        const fora = new Set(r.removidos || []); S.enderecos = (S.enderecos || []).filter(x => !fora.has(x.id));
+        closeModal(); render();
+        toast(`${nome} salvo` + (fora.size ? ` · ${plural(fora.size, 'vão removido', 'vãos removidos')}` : '') + (r.criados ? ` · ${plural(r.criados, 'vão criado', 'vãos criados')}` : ''));
+      });
+    },
+    estExcluir(t) {
+      const es = (S.estantes || []).find(x => x.id === t.dataset.id);
+      openModal(`<h2>Excluir ${esc(es.nome)}?</h2><p>Os ${plural(enderecos().filter(x => x.estanteId === es.id).length, 'endereço', 'endereços')} do módulo serão apagados. As etiquetas impressas dele deixam de valer. Isso não pode ser desfeito.</p>
+        <div class="modal-actions"><button class="btn" data-act="close">Cancelar</button><button class="btn danger" data-act="estExcluirOk" data-id="${es.id}">Excluir módulo</button></div>`);
+    },
+    estExcluirOk(t) {
+      run(async () => {
+        const r = await api('estante.excluir', { id: t.dataset.id }, { msg: 'Excluindo…' });
+        const fora = new Set(r.removidos || []); S.enderecos = (S.enderecos || []).filter(x => !fora.has(x.id)); S.estantes = (S.estantes || []).filter(x => x.id !== r.estante);
+        closeModal(); if (UI.est) UI.est.mod = ''; render(); toast('Módulo excluído');
+      });
     },
     estNovoOk() {
       const nome = $('#m-mnome').value.trim(), niveis = parseInt($('#m-mniv').value), vaos = parseInt($('#m-mvao').value), capacidade = parseInt($('#m-mcap').value);
